@@ -78,7 +78,7 @@ struct GlassCardView<Content: View>: View {
 
 // MARK: - Glass Pill Button
 
-/// 40×40 circular glass button, used for nav back/more buttons.
+/// 44×44 circular glass button, used for nav back/more buttons.
 struct GlassPillButton: View {
     let isDark: Bool
     let action: () -> Void
