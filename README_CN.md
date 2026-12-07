@@ -94,7 +94,7 @@ xcodebuild -quiet build -project Passo.xcodeproj -scheme PassoShareExtension -co
 - StoreKit 产品：
   - `com.passo.pro.monthly`
   - `com.passo.pro.yearly`
-- iCloud 同步：entitlements 和用户开关已存在，但 `ModelConfiguration` 当前仍使用 `cloudKitDatabase: .none`；设置页开关还不是实时 CloudKit 开关。
+- iCloud 同步：Pro 用户可通过设置页开关启用，重启后生效。
 - Capabilities：
   - Push Notifications
   - In-App Purchase
@@ -102,16 +102,9 @@ xcodebuild -quiet build -project Passo.xcodeproj -scheme PassoShareExtension -co
   - App Groups
   - Background Modes / Location updates
 
-## 设计与代码约定
+## 约定
 
-- 间距、圆角和动画优先使用 `AppSpacing` 与 `AppAnimation`，避免直接散落 raw `CGFloat`。
-- 颜色优先使用 `Color(hex: "#RRGGBB")`，类型主题从 `TicketType.theme` 派生。
-- 通用玻璃卡片使用 `GlassCardView`。
-- 票据卡片使用 `TicketCardView`，并按 `.full` 或 `.compact` 选择布局。
-- 新增票据类型时，需要同步更新 `TicketType`、主题、解析规则、卡片布局和 PassKit 字段映射。
-- 复用视觉组件放在 `Passo/Components/`，系统集成和异步流程放在 `Passo/Services/`，页面级组合放在 `Passo/Views/`。
-- 票据数据跨 actor / 并发边界前先创建 `TicketSnapshot`。
-- 会影响 UI 的异步结果需要回到 `MainActor`。
+面向 agent 与贡献者的仓库约定见 `AGENTS.md`；CI 实际执行的规则定义在 `scripts/lint_agent_rules.py`。提交信息遵循 Conventional Commits（CI 校验）。
 
 ## 已知待补充
 
@@ -120,31 +113,3 @@ xcodebuild -quiet build -project Passo.xcodeproj -scheme PassoShareExtension -co
 - Wallet 打开 / 跳转体验仍需结合真机验证。
 - Share Extension 嵌入、iCloud 同步行为、Pass 签名链路仍需在真机端到端验证。
 - App Store Connect 产品创建后，需要替换 `ProUpgradeSheet` 的占位内容。
-
-## PR 检查清单
-
-- 摘要说明用户可见行为变化和配置影响。
-- 写清楚实际执行过的验证；未运行的检查需要说明原因。
-- UI 可见改动附截图或录屏。
-- tab 架构、导入流程、Capabilities、签名行为变化时同步更新文档。
-
-## 提交规范
-
-提交信息遵循 Conventional Commits 1.0.0：
-
-```text
-<type>[optional scope]: <description>
-```
-
-常用类型：`feat`、`fix`、`refactor`、`style`、`perf`、`docs`、`test`、`chore`。
-
-常用 scope：`model`、`wallet`、`scan`、`detail`、`settings`、`theme`、`passkit`、`docs`。
-
-示例：
-
-```text
-docs: expand project README
-feat(scan): add torch toggle
-fix(passkit): preserve barcode format when signing pass
-feat(passkit)!: replace stub signing
-```

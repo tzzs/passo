@@ -547,12 +547,56 @@ CONVENTIONAL = re.compile(
 )
 
 
+def check_doc_case_normalization(repo: Repo, report: Report) -> None:
+    """Two tracked paths must not differ only by case.
+
+    `Docs/` and `docs/` collapse on macOS but are distinct on Linux CI, which
+    breaks relative links and makes edits appear to vanish.
+    """
+    seen: dict[str, str] = {}
+    for rel in repo.git_ls_files():
+        lower = rel.lower()
+        if lower in seen and seen[lower] != rel:
+            report.fail(
+                "doc-symbols",
+                rel,
+                f"tracked path differs from '{seen[lower]}' only by case; normalize the directory",
+            )
+        seen[lower] = rel
+
+
+def check_readme_convention_sync(repo: Repo, report: Report) -> None:
+    """README must not repeat enforceable conventions from AGENTS.md.
+
+    A duplicated rule drifts. The README is user-facing; conventions belong to
+    the linter and to AGENTS.md, which points at the linter.
+    """
+    markers = ("## Design And Code Conventions", "## Pull Request Checklist")
+    for name in ("README.md", "README_CN.md"):
+        path = repo.path(name)
+        if not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for marker in markers:
+            if marker in text:
+                report.fail(
+                    "doc-symbols",
+                    name,
+                    f"'{marker}' duplicates agent conventions; remove it and link to AGENTS.md",
+                )
+
+
 def check_conventional_commits(repo: Repo, report: Report, commit_range: str | None) -> None:
-    """Commit subjects follow Conventional Commits."""
+    """Non-merge commit subjects follow Conventional Commits.
+
+    GitHub's pull-request ref synthesizes a merge commit whose subject is
+    `Merge <sha> into <sha>`; it is not authored by the contributor and must
+    not be linted. Ordinary commits are still checked strictly.
+    """
     if not commit_range:
         return
     res = subprocess.run(
-        ["git", "log", "--format=%s", commit_range],
+        ["git", "log", "--format=%H%x1f%P%x1f%s", commit_range],
         cwd=repo.root,
         capture_output=True,
         text=True,
@@ -560,14 +604,19 @@ def check_conventional_commits(repo: Repo, report: Report, commit_range: str | N
     if res.returncode != 0:
         report.fail("commits", commit_range, f"git log failed: {res.stderr.strip()}")
         return
-    for subject in res.stdout.splitlines():
+    for row in res.stdout.splitlines():
+        if "\x1f" not in row:
+            continue
+        oid, parents, subject = row.split("\x1f", 2)
+        if len(parents.split()) > 1:
+            continue  # merge commit, e.g. GitHub's refs/pull/<n>/merge
         subject = subject.strip()
-        if not subject:
+        if not subject or oid.startswith("0" * 12):
             continue
         if not CONVENTIONAL.match(subject):
             report.fail(
                 "commits",
-                commit_range,
+                f"{commit_range}:{oid[:8]}",
                 f'"{subject}" is not a Conventional Commit (<type>[scope]: <description>)',
             )
 
@@ -586,6 +635,8 @@ CHECKS = [
     check_project_membership,
     check_doc_symbols_exist,
     check_doc_paths_exist,
+    check_doc_case_normalization,
+    check_readme_convention_sync,
 ]
 
 

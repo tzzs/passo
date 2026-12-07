@@ -132,13 +132,55 @@ def make_copy(dest: Path) -> Path:
     return dest
 
 
-def run_linter(repo: Path) -> str:
-    res = subprocess.run(
-        [sys.executable, str(LINTER), "--repo", str(repo)],
-        capture_output=True,
-        text=True,
-    )
+def run_linter(repo: Path, commits: str | None = None) -> str:
+    cmd = [sys.executable, str(LINTER), "--repo", str(repo)]
+    if commits:
+        cmd += ["--commits", commits]
+    res = subprocess.run(cmd, capture_output=True, text=True)
     return res.stdout + res.stderr
+
+
+def git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+
+def test_commit_range(repo: Path) -> list[str]:
+    """Merge commits are skipped; bad ordinary commits still fail."""
+    failures: list[str] = []
+
+    git(repo, "config", "user.email", "test@example.invalid")
+    git(repo, "config", "user.name", "Commit Check Test")
+    git(repo, "commit", "-q", "-m", "chore: baseline")
+
+    base = subprocess.run(
+        ["git", "rev-parse", "HEAD"], cwd=repo, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+    good = run_linter(repo, f"{base}..HEAD")
+    if "checks passed" not in good:
+        failures.append("commit check: a Conventional Commit should pass\n" + good)
+
+    # A merge commit with GitHub's synthesized subject must be ignored.
+    git(repo, "checkout", "-q", "-b", "side")
+    (repo / "side.txt").write_text("side\n", encoding="utf-8")
+    git(repo, "add", "side.txt")
+    git(repo, "commit", "-q", "-m", "feat: side change")
+    git(repo, "checkout", "-q", "-")
+    git(repo, "merge", "-q", "--no-ff", "-m", f"Merge side into test", "side")
+
+    merged = run_linter(repo, f"{base}..HEAD")
+    if "checks passed" not in merged:
+        failures.append("commit check: a merge commit must be skipped\n" + merged)
+
+    # An ordinary non-Conventional commit must still be rejected.
+    (repo / "bad.txt").write_text("bad\n", encoding="utf-8")
+    git(repo, "add", "bad.txt")
+    git(repo, "commit", "-q", "-m", "this is not conventional")
+    bad = run_linter(repo, f"{base}..HEAD")
+    if "[commits]" not in bad:
+        failures.append("commit check: a non-Conventional commit must fail\n" + bad)
+
+    return failures
 
 
 def main() -> int:
@@ -160,13 +202,19 @@ def main() -> int:
                     f"{name}: injecting a violation did not trip the '{name}' check\n{out}"
                 )
 
+        commit_work = make_copy(base / "commit-check")
+        failures.extend(test_commit_range(commit_work))
+
     if failures:
         print("lint-agent-rules self-test FAILED\n")
         for failure in failures:
             print(failure + "\n")
         return 1
 
-    print(f"lint-agent-rules self-test: {len(CASES)} checks proved to fail on injected violations")
+    print(
+        f"lint-agent-rules self-test: {len(CASES)} checks proved to fail on injected violations; "
+        "commit range skips merges and rejects bad commits"
+    )
     return 0
 
 
