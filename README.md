@@ -94,7 +94,7 @@ Before release or full physical-device validation, confirm these settings:
 - StoreKit products:
   - `com.passo.pro.monthly`
   - `com.passo.pro.yearly`
-- iCloud sync: entitlements and UI preference exist, but `ModelConfiguration` currently uses `cloudKitDatabase: .none`; the user-facing toggle is not a live CloudKit switch yet.
+- iCloud sync: Pro-gated and enabled through the user-facing toggle; takes effect after relaunch.
 - Capabilities:
   - Push Notifications
   - In-App Purchase
@@ -102,16 +102,9 @@ Before release or full physical-device validation, confirm these settings:
   - App Groups
   - Background Modes / Location updates
 
-## Design And Code Conventions
+## Conventions
 
-- Prefer `AppSpacing` and `AppAnimation` for spacing, corner radius, and animation values instead of scattering raw `CGFloat` values.
-- Prefer `Color(hex: "#RRGGBB")`; ticket themes should be derived from `TicketType.theme`.
-- Use `GlassCardView` for shared glass-style card surfaces.
-- Use `TicketCardView` for ticket cards, choosing `.full` or `.compact` layout as needed.
-- When adding a ticket type, update `TicketType`, themes, parser rules, card layout, and PassKit field mapping together.
-- Keep reusable visual components in `Passo/Components/`, app/system integrations in `Passo/Services/`, and page-level composition in `Passo/Views/`.
-- Create a `TicketSnapshot` before moving ticket data across actor or concurrency boundaries.
-- UI-affecting async results should return to `MainActor`.
+Repository conventions for agents and contributors live in `AGENTS.md`; the rules CI enforces are defined in `scripts/lint_agent_rules.py`. Commit subjects follow Conventional Commits (CI-enforced).
 
 ## Known Follow-Ups
 
@@ -120,31 +113,3 @@ Before release or full physical-device validation, confirm these settings:
 - Validate Wallet open / handoff behavior on a physical device.
 - Verify Share Extension embedding, iCloud sync behavior, and pass signing end to end on a physical device.
 - Replace placeholder Pro upgrade content once App Store Connect products exist.
-
-## Pull Request Checklist
-
-- Summarize user-facing behavior changes and any configuration impact.
-- Mention the exact validation performed, or explain why a check was not run.
-- Include screenshots or screen recordings for visible UI changes.
-- Keep docs in sync when tab structure, import flow, capabilities, or signing behavior changes.
-
-## Commit Messages
-
-Commit messages follow Conventional Commits 1.0.0:
-
-```text
-<type>[optional scope]: <description>
-```
-
-Common types: `feat`, `fix`, `refactor`, `style`, `perf`, `docs`, `test`, `chore`.
-
-Common scopes: `model`, `wallet`, `scan`, `detail`, `settings`, `theme`, `passkit`, `docs`.
-
-Examples:
-
-```text
-docs: expand project README
-feat(scan): add torch toggle
-fix(passkit): preserve barcode format when signing pass
-feat(passkit)!: replace stub signing
-```

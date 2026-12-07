@@ -14,10 +14,34 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
 
 jobs:
+  agent-rules:
+    name: Agent rule checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Lint conventions
+        run: python3 scripts/lint_agent_rules.py
+
+      - name: Prove the checks can fail
+        run: python3 scripts/test_lint_agent_rules.py
+
+      - name: Check commit subjects
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/lint_agent_rules.py --commits "origin/${BASE_REF}..HEAD"
+
   validate-project:
     name: Validate project metadata
     runs-on: macos-15
     timeout-minutes: 10
+    needs: agent-rules
 
     steps:
       - name: Checkout
