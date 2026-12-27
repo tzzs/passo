@@ -84,15 +84,15 @@ final class PassoUITests: XCTestCase {
         // Photos picker is a system-owned remote sheet. Capture it for evidence.
         sleep(2)
         snap("photo_picker")
-        let firstCell = app.cells.firstMatch
-        if firstCell.exists && firstCell.isHittable {
-            firstCell.tap()
-        } else {
-            // On the verified iOS 26.5 picker, the privacy explainer occupies
-            // the first third of the screen. The synthetic blue rectangle is
-            // the first thumbnail, centered at (0.16, 0.41).
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.16, dy: 0.41)).tap()
+        // Select only the known synthetic blue swatch. This remains stable
+        // when the stock Photos-share fixture is also in the dedicated library.
+        // The remote picker may expose no accessible photo cells.
+        let pickerShot = XCUIScreen.main.screenshot().image
+        guard let point = syntheticBluePhotoPoint(in: pickerShot) else {
+            XCTFail("The verified blue QA fixture is not visible; refusing to select another photo")
+            return
         }
+        app.coordinate(withNormalizedOffset: point).tap()
         sleep(2)
         snap("photo_after_selection")
         let confirm = app.staticTexts["confirmInfoTitle"]
@@ -145,6 +145,36 @@ final class PassoUITests: XCTestCase {
         app.buttons["segment.全部"].tap()
         XCTAssertTrue(app.staticTexts["QA imported photo"].firstMatch.waitForExistence(timeout: 4))
         snap("photo_saved_reopened")
+    }
+
+    /// Sample the uniform interior of the known #466182 blue QA swatch in
+    /// the stock picker screenshot. Only run inside the dedicated QA test.
+    private func syntheticBluePhotoPoint(in screenshot: UIImage) -> CGVector? {
+        guard let image = screenshot.cgImage else { return nil }
+        func matches(x: CGFloat, y: CGFloat) -> Bool {
+            let rect = CGRect(x: Int(x * CGFloat(image.width)), y: Int(y * CGFloat(image.height)), width: 1, height: 1)
+            guard let cropped = image.cropping(to: rect) else { return false }
+            var pixel = [UInt8](repeating: 0, count: 4)
+            let success = pixel.withUnsafeMutableBytes { bytes -> Bool in
+                guard let context = CGContext(
+                    data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                ) else { return false }
+                context.draw(cropped, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+                return true
+            }
+            return success && abs(Int(pixel[0]) - 70) <= 8 && abs(Int(pixel[1]) - 97) <= 8 && abs(Int(pixel[2]) - 130) <= 8
+        }
+        for y in stride(from: CGFloat(0.26), through: 0.66, by: 0.02) {
+            for x in [CGFloat(1.0 / 6.0), 0.5, CGFloat(5.0 / 6.0)] {
+                let offsets: [(CGFloat, CGFloat)] = [(0, 0), (-0.035, 0), (0.035, 0), (0, -0.02), (0, 0.02)]
+                if offsets.allSatisfy({ matches(x: x + $0.0, y: y + $0.1) }) {
+                    return CGVector(dx: x, dy: y)
+                }
+            }
+        }
+        return nil
     }
 
     func testAchievementCenterAndLiveUnlock() throws {
