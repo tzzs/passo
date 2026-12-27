@@ -149,6 +149,13 @@ struct PassoApp: App {
                 ctx.insert(Ticket.preview(type))
             }
         }
+        if ProcessInfo.processInfo.arguments.contains("-uitest-undated") {
+            let fixture = Ticket.preview(.generic)
+            fixture.title = "UI test undated ticket"
+            fixture.eventDate = nil
+            fixture.expiresAt = nil
+            ctx.insert(fixture)
+        }
         if ProcessInfo.processInfo.arguments.contains("-uitest-reminder") {
             let fixture = Ticket.preview(.movie)
             fixture.title = "QA reminder fixture"

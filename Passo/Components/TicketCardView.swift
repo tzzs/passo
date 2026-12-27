@@ -20,6 +20,23 @@ struct TicketCardView: View {
     var useStaticBackground: Bool = false
 
     private var theme: TicketTheme { ticket.ticketType.theme }
+    private var headerSecondaryInk: Color {
+        isDark ? .white.opacity(0.72) : Color(hex: "#625F59")
+    }
+
+    // The theme's luminous accents suit a dark backdrop but are frequently
+    // unreadable on a light ticket. Keep the hue and use a darker ink.
+    private var countdownInk: Color {
+        guard !isDark else { return theme.accent }
+        switch ticket.ticketType {
+        case .movie:   return Color(hex: "#B92146")
+        case .concert: return Color(hex: "#AE343D")
+        case .train:   return Color(hex: "#006E8A")
+        case .member:  return Color(hex: "#176A47")
+        case .scenic:  return Color(hex: "#476F38")
+        case .generic: return Color(hex: "#58585E")
+        }
+    }
 
     var body: some View {
         GlassCardView(
@@ -50,23 +67,23 @@ struct TicketCardView: View {
                 if ticket.isUsed {
                     Text("· 已使用")
                         .font(.system(size: 12))
-                        .foregroundStyle(.white.opacity(0.5))
+                        .foregroundStyle(headerSecondaryInk)
                 }
                 Spacer()
                 if !ticket.isUsed, let countdown = countdownText {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text("倒计时")
                             .font(.system(size: 11))
-                            .foregroundStyle(.white.opacity(0.55))
+                            .foregroundStyle(headerSecondaryInk)
                         Text(countdown)
                             .font(.system(size: size == .compact ? 13 : 20, weight: .bold))
-                            .foregroundStyle(theme.accent)
+                            .foregroundStyle(countdownInk)
                     }
                 }
             }
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(ticket.title.isEmpty ? "未命名票据" : ticket.title)
+                Text(ticket.title.isEmpty ? String(localized: "未命名票据") : ticket.title)
                     .font(.system(size: size == .compact ? 18 : 24, weight: .bold))
                     .foregroundStyle(isDark ? .white : .black)
                     .lineLimit(1)
@@ -75,7 +92,7 @@ struct TicketCardView: View {
                 if !ticket.venue.isEmpty {
                     Text(ticket.venue)
                         .font(.system(size: 13))
-                        .foregroundStyle(isDark ? .white.opacity(0.55) : .black.opacity(0.45))
+                        .foregroundStyle(headerSecondaryInk)
                         .lineLimit(1)
                 }
             }
@@ -421,7 +438,7 @@ struct TicketCardView: View {
             return "\(hours)h \(mins)m"
         } else {
             let days = Int(diff / 86400)
-            return "\(days)天"
+            return String(localized: "\(days)天")
         }
     }
 

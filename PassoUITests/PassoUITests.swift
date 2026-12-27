@@ -294,6 +294,89 @@ final class PassoUITests: XCTestCase {
         snap("all_timeline")
     }
 
+    func testTopSegmentsStayReachableAndContentDoesNotOverlap() throws {
+        let upcoming = app.buttons["segment.即将"]
+        let all = app.buttons["segment.全部"]
+        let card = app.descendants(matching: .any).matching(identifier: "topTicketCard").firstMatch
+        let search = app.textFields["ticketSearchField"]
+        XCTAssertTrue(card.waitForExistence(timeout: 4))
+        XCTAssertTrue(upcoming.isSelected)
+        XCTAssertGreaterThanOrEqual(upcoming.frame.height, 44)
+        XCTAssertGreaterThanOrEqual(all.frame.height, 44)
+        let topY = all.frame.midY
+        snap("tabs_upcoming")
+
+        all.tap()
+        XCTAssertTrue(search.waitForExistence(timeout: 3))
+        XCTAssertFalse(card.exists, "The outgoing pile must not remain in the timeline")
+        XCTAssertTrue(all.isSelected)
+        XCTAssertFalse(upcoming.isSelected)
+        XCTAssertEqual(all.frame.midY, topY, accuracy: 2)
+        snap("tabs_all_immediate")
+        app.scrollViews.firstMatch.swipeUp()
+        XCTAssertTrue(upcoming.isHittable, "The segment stays visible when the timeline scrolls")
+        XCTAssertEqual(all.frame.midY, topY, accuracy: 2)
+        snap("tabs_all_scrolled")
+
+        upcoming.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 3))
+        XCTAssertFalse(search.exists)
+        XCTAssertTrue(upcoming.isSelected)
+        all.tap()
+        XCTAssertTrue(search.waitForExistence(timeout: 3))
+        search.tap()
+        search.typeText("no match QA 93821")
+        let reset = app.buttons["walletNoResults.action"]
+        XCTAssertTrue(reset.waitForExistence(timeout: 4), "Search misses are not an empty library")
+
+        // Switch with the keyboard up, then return to the preserved query.
+        upcoming.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 3))
+        XCTAssertFalse(search.exists)
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        all.tap()
+        XCTAssertTrue(search.waitForExistence(timeout: 3))
+        XCTAssertEqual(search.value as? String, "no match QA 93821")
+        XCTAssertTrue(reset.waitForExistence(timeout: 3))
+        snap("tabs_no_results")
+        reset.tap()
+        XCTAssertFalse(reset.exists)
+        XCTAssertTrue(app.staticTexts["今天"].waitForExistence(timeout: 3))
+        snap("tabs_filters_reset")
+
+        let movie = app.buttons["walletTypeFilter.movie"]
+        let allTypes = app.buttons["walletTypeFilter.all"]
+        XCTAssertTrue(movie.isHittable)
+        XCTAssertGreaterThanOrEqual(movie.frame.height, 44)
+        movie.tap()
+        XCTAssertTrue(movie.isSelected)
+        XCTAssertFalse(allTypes.isSelected)
+        XCTAssertFalse(app.staticTexts["G1234"].exists)
+        upcoming.tap()
+        XCTAssertTrue(card.waitForExistence(timeout: 3))
+        all.tap()
+        XCTAssertTrue(movie.waitForExistence(timeout: 3))
+        XCTAssertTrue(movie.isSelected, "Ticket type selection is retained when switching modes")
+        allTypes.tap()
+        XCTAssertTrue(allTypes.isSelected)
+        XCTAssertTrue(app.staticTexts["G1234"].waitForExistence(timeout: 3))
+    }
+
+    func testNoUpcomingOffersSavedUndatedTicket() throws {
+        app.terminate()
+        app.launchArguments = ["-uitest", "-uitest-empty", "-uitest-undated", "-AppleLanguages", "(en)"]
+        app.launch()
+        let action = app.buttons["walletNoUpcoming.action"]
+        XCTAssertTrue(action.waitForExistence(timeout: 5))
+        XCTAssertEqual(action.label, "View all tickets")
+        snap("tabs_no_upcoming_en")
+        action.tap()
+        XCTAssertTrue(app.buttons["segment.全部"].isSelected)
+        XCTAssertTrue(app.staticTexts["UI test undated ticket"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts["Date TBD"].exists)
+        snap("tabs_undated_en")
+    }
+
     /// 全部 mode exposes the search field.
     func testSearchFieldVisible() throws {
         app.buttons["segment.全部"].tap()
