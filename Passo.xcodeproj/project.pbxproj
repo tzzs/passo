@@ -17,9 +17,11 @@
 		1700CFAC60ADC109E7A6DFDB /* WatchConnectivityReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14523227F13CE967923871D9 /* WatchConnectivityReceiver.swift */; };
 		1ABD982041FF0E0D14B84B3F /* WalletView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AC67683C5D8ACEE177AA30B /* WalletView.swift */; };
 		1CB0D3834B69332BBE6EC3D7 /* CardPaletteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A02BA31F911265091B683D7 /* CardPaletteTests.swift */; };
+		1FF51C55A5FBF04D6EB1585C /* LocalRecognitionImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D532C00C8CA41023C8F0AC6 /* LocalRecognitionImage.swift */; };
 		21A49E39152092A353783656 /* LiveActivityService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A99FDADA0E6F70BD0BCC7DDB /* LiveActivityService.swift */; };
 		2319D9AA14CB85884306C8F7 /* WatchTicketListView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A81CAFA0E81D6ECEBF624CFE /* WatchTicketListView.swift */; };
 		2367D51AFA90F491EBD95588 /* PassBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6650C39ED4A591466089266 /* PassBuilderTests.swift */; };
+		2589ED61C08673E8289FE712 /* LocalTicketIntelligence.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF5850255096716E8F795D93 /* LocalTicketIntelligence.swift */; };
 		2D84B03F542C98996141C7B4 /* AchievementLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA1C35E02D9DB7190497B227 /* AchievementLedger.swift */; };
 		2E39365D20EBD50AB9BF8BFD /* TicketCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F056606A6ADCE2DECE67CFD1 /* TicketCardView.swift */; };
 		2FA5FDA02B1CDEA800F7AB40 /* TicketDTO.swift in Sources */ = {isa = PBXBuildFile; fileRef = E677CFBFB81137068BBAD2CA /* TicketDTO.swift */; };
@@ -37,6 +39,7 @@
 		6ED0D67F72EEFDFAADCE4B9B /* CameraService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C0EEE25F45C15570C3516D9 /* CameraService.swift */; };
 		700999EB5649B621B1161297 /* TicketParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAC63ABB292ACF839C7C55C1 /* TicketParser.swift */; };
 		7686AF00DFFA6BDC376AC7B2 /* PassoWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 787DD181950E9B80FFA41D6C /* PassoWidgetBundle.swift */; };
+		80379D8293C4D7E0738A5759 /* LocalRecognitionImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D532C00C8CA41023C8F0AC6 /* LocalRecognitionImage.swift */; };
 		819E0F3E928A7C6ECC790C07 /* CardPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71F0872B27BE659482EAE3E8 /* CardPalette.swift */; };
 		81F62E5F929E980C065E6A6E /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 98D1F43C8F8EDB62BD860B15 /* Localizable.xcstrings */; };
 		84C7CE115C0D3557EF6F5DDC /* PassDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A04F3BB9D8DF2E510103862 /* PassDetailView.swift */; };
@@ -66,6 +69,7 @@
 		D5A002BA5101A4D7409F8268 /* ProUpgradeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C1DF6A4D119802D65B15991 /* ProUpgradeSheet.swift */; };
 		DBC103AA4BC43C2C12566A0C /* TicketActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0592D160470B9276FBF22E7 /* TicketActivityAttributes.swift */; };
 		DF133A5D7D0886433F43ADF8 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 005F63129939C98035F67E02 /* Localizable.xcstrings */; };
+		DF44C288ACCAB05E8647187C /* LocalTicketIntelligenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C8FCF5BBBAA048BC5CA7A6B /* LocalTicketIntelligenceTests.swift */; };
 		E0E127DEAED7F0F6ED9C98F4 /* PassBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21CCD280CACB4267082FB60B /* PassBuilder.swift */; };
 		E21994F89A5B401CF4B92353 /* TicketParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BA6BE4619F4C8BEB0074DE6 /* TicketParserTests.swift */; };
 		EA92E11B263BB4E9A6B7625B /* PassoWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 40F4D2007CBBE417739D363E /* PassoWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -141,6 +145,7 @@
 		005F63129939C98035F67E02 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		0C0EEE25F45C15570C3516D9 /* CameraService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraService.swift; sourceTree = "<group>"; };
 		0C1DF6A4D119802D65B15991 /* ProUpgradeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProUpgradeSheet.swift; sourceTree = "<group>"; };
+		0C8FCF5BBBAA048BC5CA7A6B /* LocalTicketIntelligenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTicketIntelligenceTests.swift; sourceTree = "<group>"; };
 		0EA0887C01B87EB0EF76CA62 /* ScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanView.swift; sourceTree = "<group>"; };
 		130949084EA1B9812008F736 /* Passo.storekit */ = {isa = PBXFileReference; path = Passo.storekit; sourceTree = "<group>"; };
 		135438C6D76CDD6EC2262F29 /* WatchBarcodeDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchBarcodeDetailView.swift; sourceTree = "<group>"; };
@@ -174,6 +179,7 @@
 		860470D6261E032B5AA6C4F3 /* ArchiveView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArchiveView.swift; sourceTree = "<group>"; };
 		8785A1542D28E66674E87567 /* PhotoImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhotoImportView.swift; sourceTree = "<group>"; };
 		8AA1A7239455449A246A2683 /* RenewalSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RenewalSheet.swift; sourceTree = "<group>"; };
+		8D532C00C8CA41023C8F0AC6 /* LocalRecognitionImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalRecognitionImage.swift; sourceTree = "<group>"; };
 		954D8C922DB7D11CFEC22FF6 /* ImportQuotaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportQuotaTests.swift; sourceTree = "<group>"; };
 		95E2D5DDBDF0CF7C7BB75A84 /* CardWalletView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardWalletView.swift; sourceTree = "<group>"; };
 		97BE5AE8813C3ACFEE794BCB /* PassoUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = PassoUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -193,6 +199,7 @@
 		AE0E16382929ECB8BF76D636 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		BBF4A4FAD0C74E7349BCCF39 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		BC31A0AF89652D52290CBDC1 /* PassoWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = PassoWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		BF5850255096716E8F795D93 /* LocalTicketIntelligence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalTicketIntelligence.swift; sourceTree = "<group>"; };
 		C40D0BBFE1FBA5D4F792822E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		C536FDC78C8D1D8B55083031 /* Passo.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Passo.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C9B63B66D30BD713821C199A /* AchievementCenterView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AchievementCenterView.swift; sourceTree = "<group>"; };
@@ -378,6 +385,7 @@
 				99BF34DD3DAA399E9E6E63A4 /* AchievementServiceTests.swift */,
 				3A02BA31F911265091B683D7 /* CardPaletteTests.swift */,
 				954D8C922DB7D11CFEC22FF6 /* ImportQuotaTests.swift */,
+				0C8FCF5BBBAA048BC5CA7A6B /* LocalTicketIntelligenceTests.swift */,
 				A6650C39ED4A591466089266 /* PassBuilderTests.swift */,
 				1486DDA3E782C19C99ABB156 /* ShareImportQueueTests.swift */,
 				F3C774AA6235FBDA439AC9D0 /* TicketMigrationTests.swift */,
@@ -407,6 +415,8 @@
 				85D0D9240951A3AB38D9A529 /* AchievementService.swift */,
 				0C0EEE25F45C15570C3516D9 /* CameraService.swift */,
 				A99FDADA0E6F70BD0BCC7DDB /* LiveActivityService.swift */,
+				8D532C00C8CA41023C8F0AC6 /* LocalRecognitionImage.swift */,
+				BF5850255096716E8F795D93 /* LocalTicketIntelligence.swift */,
 				21CCD280CACB4267082FB60B /* PassBuilder.swift */,
 				34380143A1056CF5DF006171 /* ReminderService.swift */,
 				CAF46936704AE3E9E67560C2 /* ShareImportService.swift */,
@@ -645,6 +655,7 @@
 				123F2677D5BADD123CF13553 /* AchievementServiceTests.swift in Sources */,
 				1CB0D3834B69332BBE6EC3D7 /* CardPaletteTests.swift in Sources */,
 				33344080FC2090B0E75E3012 /* ImportQuotaTests.swift in Sources */,
+				DF44C288ACCAB05E8647187C /* LocalTicketIntelligenceTests.swift in Sources */,
 				2367D51AFA90F491EBD95588 /* PassBuilderTests.swift in Sources */,
 				8CA991E9CB38274825DEFDD3 /* ShareImportQueueTests.swift in Sources */,
 				B5CE2EA3BE9DEA1BCB140A05 /* TicketMigrationTests.swift in Sources */,
@@ -694,6 +705,8 @@
 				92E38410C52186A2F117578C /* ContentView.swift in Sources */,
 				BB8E8003CD161D5635D2FCC3 /* GlassCardView.swift in Sources */,
 				21A49E39152092A353783656 /* LiveActivityService.swift in Sources */,
+				80379D8293C4D7E0738A5759 /* LocalRecognitionImage.swift in Sources */,
+				2589ED61C08673E8289FE712 /* LocalTicketIntelligence.swift in Sources */,
 				D147F629DE59E5A01080DD60 /* NextTicketIntent.swift in Sources */,
 				A4859846C376E0AD552EC30C /* OnboardingView.swift in Sources */,
 				E0E127DEAED7F0F6ED9C98F4 /* PassBuilder.swift in Sources */,
@@ -733,6 +746,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1FF51C55A5FBF04D6EB1585C /* LocalRecognitionImage.swift in Sources */,
 				A366705574C7FF4B0DDA0D36 /* ShareViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -19,12 +19,17 @@ struct RecognitionConfirmView: View {
     enum Mode { case confirm, edit }
     var mode: Mode = .confirm
     var originalTicket: Ticket?
+    var importEvidence: LocalTicketEvidence?
     /// Called only after a successful save or explicit discard of a shared item.
     var onShareResolved: (() -> Void)?
     var shareNeedsManualInput = false
     @State private var showDiscardShare = false
     @State private var didPersistTicket = false
     @State private var initialTiming: Timing?
+    @State private var hasTriedIntelligence = false
+    @State private var isRefining = false
+    @State private var refinementChangedFields = false
+    @State private var refinementTask: Task<TicketFieldSuggestion?, Never>?
 
     @AppStorage("signingNodePreference") private var nodeRaw = NodePreference.auto.rawValue
     @AppStorage("isPro") private var isPro = false
@@ -67,7 +72,15 @@ struct RecognitionConfirmView: View {
                         Color.clear
                             .frame(height: AppSpacing.xl + AppSpacing.lg)
                         navigationBar(topInset: proxy.safeAreaInsets.top)
-                        if shareNeedsManualInput { manualRecognitionNotice }
+                        if shareNeedsManualInput && !refinementChangedFields { manualRecognitionNotice }
+                        if refinementChangedFields {
+                            Label("本机智能识别已补充建议，请核对后保存。", systemImage: "sparkles")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .padding(AppSpacing.md)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityIdentifier("localIntelligenceSuggestions")
+                        }
                         ticketPreview
                             .padding(.top, AppSpacing.md)
                         editableFieldsCard
@@ -86,7 +99,30 @@ struct RecognitionConfirmView: View {
             }
         }
         .ignoresSafeArea(.container, edges: .all)
+        .allowsHitTesting(!isRefining)
+        .accessibilityHidden(isRefining)
+        .overlay {
+            if isRefining {
+                VStack(spacing: AppSpacing.md) {
+                    ProgressView()
+                    Text("正在本机智能识别…").font(.headline)
+                    Text("图片与文字不会发送到外部 AI 服务。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                    Button("使用基础识别结果") { skipRefinement() }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("skipLocalIntelligence")
+                }
+                .padding(AppSpacing.lg)
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AppSpacing.radiusCard))
+                .padding(AppSpacing.lg)
+                .accessibilityIdentifier("localIntelligenceProgress")
+            }
+        }
         .toolbar(.hidden, for: .navigationBar)
+        .task { await refineImportIfPossible() }
+        .onDisappear { skipRefinement() }
         .onAppear {
             if initialTiming == nil {
                 initialTiming = Timing(date: ticket.eventDate, type: ticket.ticketType, expiry: ticket.expiresAt)
@@ -144,6 +180,33 @@ struct RecognitionConfirmView: View {
             ProUpgradeSheet()
                 .environmentObject(StoreService.shared)
         }
+    }
+
+    private func refineImportIfPossible() async {
+        guard mode == .confirm, !hasTriedIntelligence,
+              let evidence = importEvidence, LocalTicketIntelligence.canAnalyze(evidence) else { return }
+        hasTriedIntelligence = true
+        isRefining = true
+        let worker = Task { await LocalTicketIntelligence.suggestion(for: evidence) }
+        refinementTask = worker
+        let result = await worker.value
+        guard !Task.isCancelled, isRefining else { return }
+        if let result {
+            let originalType = ticket.ticketType
+            refinementChangedFields = LocalTicketIntelligence.apply(result, to: ticket, evidence: evidence, allowImageOnlySuggestions: true)
+            if originalType == .generic && ticket.ticketType == .member && ticket.eventDate == nil {
+                ticket.expiresAt = nil // the generic parser's fallback expiry is not appropriate for a loyalty card
+            }
+            initialTiming = Timing(date: ticket.eventDate, type: ticket.ticketType, expiry: ticket.expiresAt)
+        }
+        refinementTask = nil
+        isRefining = false
+    }
+
+    private func skipRefinement() {
+        refinementTask?.cancel()
+        refinementTask = nil
+        isRefining = false
     }
 
     // MARK: Background

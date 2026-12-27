@@ -90,6 +90,7 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: PassoShareExtension
+      - path: Passo/Services/LocalRecognitionImage.swift
     info:
       path: PassoShareExtension/Info.plist
       properties:

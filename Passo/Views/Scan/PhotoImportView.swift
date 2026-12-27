@@ -23,6 +23,7 @@ struct PhotoImportView: View {
     @State private var detectedTicket: Ticket?
     @State private var showProGate = false
     @State private var needsManualInput = false
+    @State private var importEvidence: LocalTicketEvidence?
 
     private enum Phase {
         case picking
@@ -37,7 +38,7 @@ struct PhotoImportView: View {
         // empty host on iOS 26. Show confirmation in the same parent sheet
         // instead; its existing dismiss action returns directly to the wallet.
         if let detectedTicket {
-            RecognitionConfirmView(ticket: detectedTicket, shareNeedsManualInput: needsManualInput)
+            RecognitionConfirmView(ticket: detectedTicket, importEvidence: importEvidence, shareNeedsManualInput: needsManualInput)
         } else {
             NavigationStack {
                 Group {
@@ -195,6 +196,10 @@ struct PhotoImportView: View {
         // Preserve a manual fallback even when OCR/barcode recognition fails.
         ticket.thumbnailData = await thumbnailData(from: uiImage)
 
+        let imageEvidence: Data? = LocalTicketIntelligence.supportsImages
+            ? await Task.detached(priority: .utility) { LocalRecognitionImage.makeData(from: uiImage) }.value
+            : nil
+        importEvidence = LocalTicketEvidence(ocrText: analysis.ocrText, imageData: imageEvidence)
         phase = .confirmed
         detectedTicket = ticket
     }

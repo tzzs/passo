@@ -19,6 +19,7 @@ struct ScanView: View {
     @State private var isFlashOn = false
     @State private var scanLineOffset: CGFloat = -60
     @State private var detectedTicket: Ticket?
+    @State private var importEvidence: LocalTicketEvidence?
     @State private var showConfirmSheet = false
     @State private var showPhotoImport = false
 
@@ -60,8 +61,22 @@ struct ScanView: View {
 
                 // Album entry — only while still scanning (hidden once a ticket is detected).
                 if detectedTicket == nil {
-                    albumButton
-                        .padding(.bottom, 48)
+                    VStack(spacing: AppSpacing.sm) {
+                        if camera.authorizationStatus == .authorized,
+                           !camera.latestOCRText.isEmpty || camera.latestOCRImageData != nil {
+                            Button {
+                                selectCameraResult(barcode: nil)
+                            } label: {
+                                Label("识别当前画面", systemImage: "viewfinder")
+                                    .font(.subheadline.weight(.semibold))
+                                    .padding(AppSpacing.md)
+                                    .background(.regularMaterial, in: Capsule())
+                            }
+                            .accessibilityIdentifier("recognizeCameraFrame")
+                        }
+                        albumButton
+                    }
+                    .padding(.bottom, 48)
                 }
             }
         }
@@ -77,7 +92,7 @@ struct ScanView: View {
             }
         }) {
             if let ticket = detectedTicket {
-                RecognitionConfirmView(ticket: ticket)
+                RecognitionConfirmView(ticket: ticket, importEvidence: importEvidence)
             }
         }
         .onAppear {
@@ -89,12 +104,18 @@ struct ScanView: View {
         }
         .onChange(of: camera.detectedBarcode) { _, result in
             guard let result, detectedTicket == nil else { return }
-            let ticket = TicketParser.parse(barcodeValue: result.value, ocrText: camera.latestOCRText, preferredType: preferredType)
-            ticket.barcodeFormat = result.format
-            ticket.sourceApp = "相机扫描"
-            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-                detectedTicket = ticket
-            }
+            selectCameraResult(barcode: result)
+        }
+    }
+
+    private func selectCameraResult(barcode: BarcodeResult?) {
+        let evidence = LocalTicketEvidence(ocrText: camera.latestOCRText, imageData: camera.latestOCRImageData)
+        let ticket = TicketParser.parse(barcodeValue: barcode?.value ?? "", ocrText: evidence.ocrText, preferredType: preferredType)
+        ticket.barcodeFormat = barcode?.format ?? "QR"
+        ticket.sourceApp = "相机扫描"
+        importEvidence = evidence
+        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+            detectedTicket = ticket
         }
     }
 
@@ -273,6 +294,7 @@ struct ScanView: View {
                 Button {
                     withAnimation {
                         detectedTicket = nil
+                        importEvidence = nil
                         camera.resetDetection()   // B2: clear lastDetectedValue so same barcode re-triggers
                         startScanAnimation()      // B3: restart scan line
                     }

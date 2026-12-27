@@ -12,6 +12,8 @@ enum ShareImportService {
         let barcodeFormat: String
         let ocrText: String
         let thumbnailData: Data?
+        /// Ephemeral local-model source; never assign this to the saved Ticket.
+        let recognitionImageData: Data?
         fileprivate let sourceFiles: [URL]
     }
 
@@ -44,7 +46,11 @@ enum ShareImportService {
     }
 
     private static func decode(_ url: URL, legacyThumbnail: URL? = nil) -> Payload? {
-        guard let data = try? Data(contentsOf: url),
+        guard let file = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? file.close() }
+        // Bound the actual read instead of trusting potentially stale size metadata.
+        guard let data = try? file.read(upToCount: ShareQueueBounds.maxPayloadBytes + 1),
+              !data.isEmpty, data.count <= ShareQueueBounds.maxPayloadBytes,
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: String] else { return nil }
         let barcodeValue = json["barcode"] ?? ""
         let ocrText = json["ocr"] ?? ""
@@ -52,10 +58,22 @@ enum ShareImportService {
         // share could overwrite JSON but leave the earlier image. We cannot
         // safely associate it, so keep its bytes until acknowledgment and
         // only attach a thumbnail stored inside this atomic payload.
-        let thumbnail = json["thumbnail"].flatMap { Data(base64Encoded: $0) }.flatMap { $0.isEmpty ? nil : $0 }
-        guard !barcodeValue.isEmpty || ocrText.count > 10 || thumbnail != nil else { return nil }
+        let thumbnail = decodeBase64(json["thumbnail"], maxBytes: ShareQueueBounds.maxThumbnailBytes)
+        let recognitionImage = decodeBase64(json["recognitionImage"], maxBytes: LocalRecognitionImage.maxBytes)
+            .flatMap { LocalRecognitionImage.isValid($0) ? $0 : nil }
+        // Corrupt/oversized optional recognition images must not discard valid
+        // local OCR, barcode or thumbnail data (including old queue records).
+        guard !barcodeValue.isEmpty || ocrText.count > 10 || thumbnail != nil || recognitionImage != nil else { return nil }
         return Payload(ticketID: stableTicketID(url: url, data: data), barcodeValue: barcodeValue, barcodeFormat: json["format"] ?? "QR",
-                       ocrText: ocrText, thumbnailData: thumbnail, sourceFiles: [url] + [legacyThumbnail].compactMap { $0 })
+                       ocrText: ocrText, thumbnailData: thumbnail, recognitionImageData: recognitionImage,
+                       sourceFiles: [url] + [legacyThumbnail].compactMap { $0 })
+    }
+
+    private static func decodeBase64(_ value: String?, maxBytes: Int) -> Data? {
+        guard let value, value.utf8.count <= 4 * ((maxBytes + 2) / 3),
+              let decoded = Data(base64Encoded: value), !decoded.isEmpty,
+              decoded.count <= maxBytes else { return nil }
+        return decoded
     }
 
     /// The file's UUID is generated once by the extension. Reuse it as the

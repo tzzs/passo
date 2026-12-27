@@ -114,13 +114,18 @@ final class ShareViewController: UIViewController {
 
         // Keep image and recognition data in a single atomic queue item.
         let thumbData = image.preparingThumbnail(of: CGSize(width: 400, height: 400))?.jpegData(compressionQuality: 0.75)
-        handOff(barcodeValue: barcodeValue, barcodeFormat: barcodeFormat, ocrText: ocrText, thumbnailData: thumbData)
+        let recognitionImage = LocalRecognitionImage.makeData(from: image)
+        handOff(barcodeValue: barcodeValue, barcodeFormat: barcodeFormat, ocrText: ocrText,
+                thumbnailData: thumbData, recognitionImageData: recognitionImage)
     }
 
     // MARK: - Hand-Off
 
-    private func handOff(barcodeValue: String, barcodeFormat: String, ocrText: String, thumbnailData: Data? = nil) {
-        guard !barcodeValue.isEmpty || ocrText.count > 10 || thumbnailData?.isEmpty == false else {
+    private func handOff(barcodeValue: String, barcodeFormat: String, ocrText: String,
+                         thumbnailData: Data? = nil, recognitionImageData: Data? = nil) {
+        let thumbnail = thumbnailData.flatMap { !$0.isEmpty && $0.count <= ShareQueueBounds.maxThumbnailBytes ? $0 : nil }
+        let recognitionImage = recognitionImageData.flatMap { LocalRecognitionImage.isValid($0) ? $0 : nil }
+        guard !barcodeValue.isEmpty || ocrText.count > 10 || thumbnail != nil || recognitionImage != nil else {
             cancel(message: "未识别到票据信息")
             return
         }
@@ -134,12 +139,28 @@ final class ShareViewController: UIViewController {
         }
 
         var payload: [String: String] = ["barcode": barcodeValue, "format": barcodeFormat, "ocr": ocrText]
-        if let thumbnailData { payload["thumbnail"] = thumbnailData.base64EncodedString() }
+        if let thumbnail { payload["thumbnail"] = thumbnail.base64EncodedString() }
+        // Keep transient inference data in the same atomic record, tied to one
+        // import UUID. Acknowledging save/discard removes the entire image too.
+        if let recognitionImage {
+            payload["recognitionImage"] = recognitionImage.base64EncodedString()
+        }
         let queue = container.appendingPathComponent("pending_imports", isDirectory: true)
         let payloadURL = queue.appendingPathComponent("\(Int64(Date().timeIntervalSince1970 * 1000))-\(UUID().uuidString).json")
         do {
             try FileManager.default.createDirectory(at: queue, withIntermediateDirectories: true)
-            let data = try JSONSerialization.data(withJSONObject: payload)
+            var data = try JSONSerialization.data(withJSONObject: payload)
+            if data.count > ShareQueueBounds.maxPayloadBytes,
+               !barcodeValue.isEmpty || ocrText.count > 10 || thumbnail != nil {
+                // Retain the existing recognition evidence if the optional image
+                // would make this record too large for the bounded queue reader.
+                payload.removeValue(forKey: "recognitionImage")
+                data = try JSONSerialization.data(withJSONObject: payload)
+            }
+            guard data.count <= ShareQueueBounds.maxPayloadBytes else {
+                cancel(message: "导入数据过大，请缩小图片后重试。")
+                return
+            }
             try data.write(to: payloadURL, options: .atomic)
         } catch {
             cancel(message: "保存导入数据失败：\(error.localizedDescription)")

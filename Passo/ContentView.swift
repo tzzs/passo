@@ -112,6 +112,7 @@ struct ContentView: View {
         .sheet(item: $shareImportTicket, onDismiss: finishShareImport) { ticket in
             RecognitionConfirmView(
                 ticket: ticket,
+                importEvidence: activeSharePayload.map { LocalTicketEvidence(ocrText: $0.ocrText, imageData: $0.recognitionImageData) },
                 onShareResolved: resolveShareImport,
                 shareNeedsManualInput: activeSharePayload.map { $0.barcodeValue.isEmpty && $0.ocrText.count <= 10 } ?? false
             )

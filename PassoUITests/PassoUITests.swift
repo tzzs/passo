@@ -629,4 +629,72 @@ final class PassoUITests: XCTestCase {
         app.buttons["recognitionBack"].tap()
         XCTAssertTrue(app.buttons["cardImportMenu"].waitForExistence(timeout: 4))
     }
+
+    /// Dedicated synthetic simulator only. The operating-system Photos app
+    /// is the real share host (not the companion QA fixture).
+    func testPhotosAppShareSyntheticTicket() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["PASSO_PHOTOS_SHARE_QA"] == "1",
+                          "Requires dedicated simulator with unique synthetic Photos share image")
+        let launchArgs = ["-uitest", "-uitest-system-share", "-AppleLanguages", "(zh-Hans)"]
+        app.terminate()
+        app.launchArguments = launchArgs + ["-uitest-reset-system-share"]
+        app.launch()
+        app.terminate()
+
+        let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
+        photos.launch()
+        for label in ["Continue", "继续", "Get Started", "开始使用"] {
+            let button = photos.buttons[label]
+            if button.exists && button.isHittable { button.tap() }
+        }
+        sleep(1)
+        snap("photos_library")
+        print("Photos initial AX: \(photos.debugDescription)")
+        let photosGrid = photos.cells.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.height > 50 && $0.frame.height < 350 }
+        guard let latest = photosGrid.last else {
+            XCTFail("Photos grid has no accessible synthetic photo cell")
+            return
+        }
+        latest.tap()
+        let share = photos.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Share", "分享")).firstMatch
+        if !share.exists { photos.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        snap("photos_selected_image")
+        print("Photos selected AX: \(photos.debugDescription)")
+        XCTAssertTrue(share.waitForExistence(timeout: 5))
+        share.tap()
+        snap("photos_share_sheet")
+        let extensionButton = photos.buttons["Passo"].firstMatch
+        XCTAssertTrue(extensionButton.waitForExistence(timeout: 6), "Passo must be installed in real iOS share sheet")
+        extensionButton.tap()
+        let done = photos.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "完成", "Done")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 8))
+        snap("photos_share_extension_success")
+        done.tap()
+
+        app.launchArguments = launchArgs
+        app.launch()
+        let confirm = app.staticTexts["confirmInfoTitle"]
+        let title = app.textFields["活动名称"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+        XCTAssertTrue((title.value as? String ?? "").lowercased().contains("synthetic photos"), "Actual imported photo title: \(String(describing: title.value))")
+        let barcode = app.textFields["条码内容"]
+        for _ in 0..<4 {
+            if barcode.exists { break }
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        XCTAssertEqual(barcode.value as? String, "PAS-PHOTOS-SHARE-QA")
+        snap("photos_share_recognized_confirmation")
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 8), "Unconfirmed Photos share must survive cold launch")
+        app.buttons["仅保存到票夹"].tap()
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: confirm)
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 8), .completed)
+        app.terminate()
+        app.launch()
+        XCTAssertFalse(confirm.waitForExistence(timeout: 2), "Saved Photos share must not reappear")
+        app.buttons["segment.全部"].tap()
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS[c] %@", "Synthetic Photos")).firstMatch.waitForExistence(timeout: 5))
+        snap("photos_share_saved_ticket")
+    }
 }

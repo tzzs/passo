@@ -50,7 +50,7 @@ struct ScreenshotImportView: View {
         .navigationBarTitleDisplayMode(.large)
         .onAppear { checkPermission() }
         .sheet(item: $selectedResult) { result in
-            RecognitionConfirmView(ticket: result.makeTicket())
+            RecognitionConfirmView(ticket: result.makeTicket(), importEvidence: LocalTicketEvidence(ocrText: result.ocrText, imageData: result.recognitionImageData))
         }
     }
 
@@ -197,7 +197,8 @@ struct ScreenshotImportView: View {
     }
 
     private func analyzeAsset(_ asset: PHAsset) async -> ScreenshotScanResult? {
-        await withCheckedContinuation { continuation in
+        let includeImageEvidence = LocalTicketIntelligence.supportsImages
+        return await withCheckedContinuation { continuation in
             let options = PHImageRequestOptions()
             options.deliveryMode = .highQualityFormat
             options.isSynchronous = false
@@ -240,6 +241,7 @@ struct ScreenshotImportView: View {
                 continuation.resume(returning: ScreenshotScanResult(
                     id: asset.localIdentifier,
                     thumbnailData: thumbData,
+                    recognitionImageData: includeImageEvidence ? LocalRecognitionImage.makeData(from: image) : nil,
                     ticketType: ticket.ticketType,
                     title: ticket.title,
                     barcodeFormat: analysis.barcodeFormat,
@@ -256,6 +258,7 @@ struct ScreenshotImportView: View {
 struct ScreenshotScanResult: Identifiable {
     let id: String
     let thumbnailData: Data?
+    let recognitionImageData: Data?
     // Plain-value snapshot for display — avoids holding a @Model in a @State array
     let ticketType: TicketType
     let title: String
