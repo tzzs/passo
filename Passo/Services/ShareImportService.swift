@@ -22,7 +22,8 @@ enum ShareImportService {
         if ProcessInfo.processInfo.arguments.contains("-uitest-share-fixture") {
             return nextPendingPayload(in: URL.applicationSupportDirectory.appending(path: "Passo/UITestShareQueue"))
         }
-        if ProcessInfo.processInfo.arguments.contains("-uitest") { return nil }
+        if ProcessInfo.processInfo.arguments.contains("-uitest"),
+           !ProcessInfo.processInfo.arguments.contains("-uitest-system-share") { return nil }
         #endif
         guard let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) else { return nil }
         return nextPendingPayload(in: container)
@@ -47,9 +48,12 @@ enum ShareImportService {
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: String] else { return nil }
         let barcodeValue = json["barcode"] ?? ""
         let ocrText = json["ocr"] ?? ""
-        guard !barcodeValue.isEmpty || ocrText.count > 10 else { return nil }
-        let thumbnail = legacyThumbnail.flatMap { try? Data(contentsOf: $0) }
-            ?? json["thumbnail"].flatMap { Data(base64Encoded: $0) }
+        // The old fixed thumbnail path has no identity. A later URL-only
+        // share could overwrite JSON but leave the earlier image. We cannot
+        // safely associate it, so keep its bytes until acknowledgment and
+        // only attach a thumbnail stored inside this atomic payload.
+        let thumbnail = json["thumbnail"].flatMap { Data(base64Encoded: $0) }.flatMap { $0.isEmpty ? nil : $0 }
+        guard !barcodeValue.isEmpty || ocrText.count > 10 || thumbnail != nil else { return nil }
         return Payload(ticketID: stableTicketID(url: url, data: data), barcodeValue: barcodeValue, barcodeFormat: json["format"] ?? "QR",
                        ocrText: ocrText, thumbnailData: thumbnail, sourceFiles: [url] + [legacyThumbnail].compactMap { $0 })
     }

@@ -88,6 +88,68 @@ final class PassoUITests: XCTestCase {
         }
     }
 
+    /// Optional real-system Share extension test. The companion fixture app is
+    /// installed only by the dedicated QA script on a disposable simulator.
+    func testRealSystemShareFixture() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["PASSO_SYSTEM_SHARE_QA"] == "1",
+                          "Run the dedicated system share QA script with an isolated simulator")
+        let host = XCUIApplication(bundleIdentifier: "com.passo.qa.sharefixture")
+        app.terminate()
+        host.launch()
+        func share(_ id: String) throws {
+            let button = host.buttons[id]
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            button.tap()
+            let extensionIcon = host.buttons["Passo"].firstMatch
+            if extensionIcon.waitForExistence(timeout: 3), extensionIcon.isHittable {
+                extensionIcon.tap()
+            } else {
+                // The independent host has a known iPhone 17 simulator layout.
+                // The system sharing view may be remote and omit AX labels:
+                // record the sheet and tap the verified Passo icon position.
+                snap("real_share_sheet")
+                host.coordinate(withNormalizedOffset: CGVector(dx: 0.39, dy: 0.75)).tap()
+            }
+            let done = host.buttons["完成"].firstMatch
+            let englishDone = host.buttons["Done"].firstMatch
+            if done.waitForExistence(timeout: 8), done.isHittable { done.tap() }
+            else if englishDone.exists, englishDone.isHittable { englishDone.tap() }
+            else {
+                snap("real_share_extension")
+                XCTFail("The share extension completion button was not accessible")
+                return
+            }
+        }
+        try share("shareImage")
+        try share("shareURL")
+        let args = ["-uitest", "-uitest-system-share", "-AppleLanguages", "(zh-Hans)"]
+        app.launchArguments = args + ["-uitest-reset-system-share"]
+        app.launch()
+        let confirm = app.staticTexts["confirmInfoTitle"]
+        let title = app.textFields["活动名称"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+        XCTAssertTrue((title.value as? String ?? "").lowercased().contains("synthetic image"))
+        app.terminate()
+        app.launchArguments = args
+        app.launch()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 8))
+        XCTAssertTrue((title.value as? String ?? "").lowercased().contains("synthetic image"))
+        app.buttons["仅保存到票夹"].tap()
+        let second = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "通用"), object: title)
+        XCTAssertEqual(XCTWaiter.wait(for: [second], timeout: 8), .completed)
+        title.tap()
+        if let value = title.value as? String {
+            title.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: value.count))
+        }
+        title.typeText("QA URL ticket")
+        app.buttons["仅保存到票夹"].tap()
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: confirm)
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 8), .completed)
+        app.terminate()
+        app.launch()
+        XCTAssertFalse(confirm.waitForExistence(timeout: 2))
+    }
+
     /// 卡包 tab — membership card grid.
     func testCardsTab() throws {
         app.tabBars.buttons["卡包"].tap()

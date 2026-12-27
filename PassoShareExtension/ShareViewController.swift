@@ -1,6 +1,7 @@
 import UIKit
 import Social
 import ImageIO
+import CoreImage
 import Vision
 import UniformTypeIdentifiers
 
@@ -80,12 +81,7 @@ final class ShareViewController: UIViewController {
             return
         }
 
-        let handler = VNImageRequestHandler(
-            cgImage: cgImage,
-            orientation: cgImagePropertyOrientation(from: image.imageOrientation),
-            options: [:]
-        )
-
+        let orientation = cgImagePropertyOrientation(from: image.imageOrientation)
         let barcodeReq = VNDetectBarcodesRequest()
         barcodeReq.symbologies = [.qr, .dataMatrix, .aztec, .code128, .ean13, .ean8, .itf14, .code39]
 
@@ -94,17 +90,24 @@ final class ShareViewController: UIViewController {
         ocrReq.recognitionLanguages = ["zh-Hans", "en-US"]
         ocrReq.usesLanguageCorrection = true
 
-        do {
-            try handler.perform([barcodeReq, ocrReq])
-        } catch {
-            cancel(message: "图片识别失败")
-            return
-        }
+        // Vision capabilities can fail independently (especially in a share
+        // extension/simulator). Do not discard the image or a successful
+        // barcode because OCR alone failed.
+        let barcodeHandler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation, options: [:])
+        try? barcodeHandler.perform([barcodeReq])
+        let ocrHandler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation, options: [:])
+        try? ocrHandler.perform([ocrReq])
 
-        let barcode = barcodeReq.results?.first
-        let barcodeValue = barcode?.payloadStringValue ?? ""
-        let barcodeFormat = barcodeFormatString(for: barcode?.symbology)
-        // Keep line breaks: TicketParser.extractTitle() relies on per-line splitting.
+        let detected = barcodeReq.results?.first
+        let fallbackQR = detected?.payloadStringValue == nil
+            ? CIDetector(ofType: CIDetectorTypeQRCode, context: CIContext(),
+                         options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])?
+                .features(in: CIImage(cgImage: cgImage),
+                           options: [CIDetectorImageOrientation: NSNumber(value: orientation.rawValue)])
+                .compactMap { ($0 as? CIQRCodeFeature)?.messageString }.first
+            : nil
+        let barcodeValue = detected?.payloadStringValue ?? fallbackQR ?? ""
+        let barcodeFormat = barcodeFormatString(for: detected?.symbology)
         let ocrText = (ocrReq.results ?? [])
             .compactMap { $0.topCandidates(1).first?.string }
             .joined(separator: "\n")
@@ -117,7 +120,7 @@ final class ShareViewController: UIViewController {
     // MARK: - Hand-Off
 
     private func handOff(barcodeValue: String, barcodeFormat: String, ocrText: String, thumbnailData: Data? = nil) {
-        guard !barcodeValue.isEmpty || ocrText.count > 10 else {
+        guard !barcodeValue.isEmpty || ocrText.count > 10 || thumbnailData?.isEmpty == false else {
             cancel(message: "未识别到票据信息")
             return
         }

@@ -19,6 +19,7 @@ struct RecognitionConfirmView: View {
     var mode: Mode = .confirm
     /// Called only after a successful save or explicit discard of a shared item.
     var onShareResolved: (() -> Void)?
+    var shareNeedsManualInput = false
     @State private var showDiscardShare = false
     @State private var didPersistTicket = false
 
@@ -58,6 +59,7 @@ struct RecognitionConfirmView: View {
                         Color.clear
                             .frame(height: AppSpacing.xl + AppSpacing.lg)
                         navigationBar(topInset: proxy.safeAreaInsets.top)
+                        if shareNeedsManualInput { manualRecognitionNotice }
                         ticketPreview
                             .padding(.top, AppSpacing.md)
                         editableFieldsCard
@@ -184,6 +186,28 @@ struct RecognitionConfirmView: View {
         .padding(.bottom, AppSpacing.sm)
     }
 
+    /// Retain a partially recognized picture so the user can transcribe it
+    /// rather than presenting an unrecognized item as a valid parsed ticket.
+    private var manualRecognitionNotice: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Label("未识别到票据信息，请手动填写。", systemImage: "exclamationmark.triangle")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("manualRecognitionNotice")
+            if let data = ticket.thumbnailData, let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: 180)
+                    .clipShape(RoundedRectangle(cornerRadius: AppSpacing.radiusCard))
+                    .accessibilityLabel("原始共享图片")
+            }
+        }
+        .padding(AppSpacing.md)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AppSpacing.radiusCard))
+        .padding(.horizontal, AppSpacing.md)
+    }
+
     // MARK: Ticket Preview (compact)
 
     private var ticketPreview: some View {
@@ -213,6 +237,8 @@ struct RecognitionConfirmView: View {
             fieldRow(systemIcon: "clock",             label: "时间",      value: $ticket.eventTime)
             Divider().padding(.horizontal, AppSpacing.md)
             fieldRow(systemIcon: "chair.lounge",      label: "座位",      value: $ticket.seatInfo)
+            Divider().padding(.horizontal, AppSpacing.md)
+            fieldRow(systemIcon: "barcode",           label: "条码内容",  value: $ticket.barcodeValue)
 
             Divider().padding(.horizontal, AppSpacing.md)
             tagsRow

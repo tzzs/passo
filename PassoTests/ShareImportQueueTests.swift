@@ -35,9 +35,27 @@ final class ShareImportQueueTests: XCTestCase {
         try JSONSerialization.data(withJSONObject: ["barcode": "legacy"]).write(to: container.appendingPathComponent("pending_import.json"))
         try Data([42]).write(to: container.appendingPathComponent("pending_thumb.jpg"))
         let payload = try XCTUnwrap(ShareImportService.nextPendingPayload(in: container))
-        XCTAssertEqual(payload.thumbnailData, Data([42]))
-        ShareImportService.acknowledge(payload)
+        XCTAssertNil(payload.thumbnailData, "Legacy thumbnail has no payload identity; never attach stale bytes")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: container.appendingPathComponent("pending_thumb.jpg").path))
+        XCTAssertTrue(ShareImportService.acknowledge(payload))
         XCTAssertNil(ShareImportService.nextPendingPayload(in: container))
         XCTAssertFalse(FileManager.default.fileExists(atPath: container.appendingPathComponent("pending_thumb.jpg").path))
     }
+
+    func testImageOnlyImportIsRetainedForManualConfirmation() throws {
+        let container = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: container) }
+        let queue = container.appendingPathComponent("pending_imports")
+        try FileManager.default.createDirectory(at: queue, withIntermediateDirectories: true)
+        let thumbnail = Data([11, 22, 33])
+        try JSONSerialization.data(withJSONObject: ["thumbnail": thumbnail.base64EncodedString()])
+            .write(to: queue.appendingPathComponent("1000-image.json"))
+        let payload = try XCTUnwrap(ShareImportService.nextPendingPayload(in: container))
+        XCTAssertEqual(payload.thumbnailData, thumbnail)
+        XCTAssertTrue(payload.barcodeValue.isEmpty)
+        XCTAssertTrue(payload.ocrText.isEmpty)
+        XCTAssertTrue(ShareImportService.acknowledge(payload))
+        XCTAssertNil(ShareImportService.nextPendingPayload(in: container))
+    }
+
 }

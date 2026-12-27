@@ -110,7 +110,11 @@ struct ContentView: View {
         }
         // Share-extension import path — ticket arrives via passo:// URL or NSNotification
         .sheet(item: $shareImportTicket, onDismiss: finishShareImport) { ticket in
-            RecognitionConfirmView(ticket: ticket, onShareResolved: resolveShareImport)
+            RecognitionConfirmView(
+                ticket: ticket,
+                onShareResolved: resolveShareImport,
+                shareNeedsManualInput: activeSharePayload.map { $0.barcodeValue.isEmpty && $0.ocrText.count <= 10 } ?? false
+            )
         }
         // Manual create — empty ticket from the + menu's "手动新建"
         .sheet(item: $manualTicket, onDismiss: handleShareImport) { ticket in

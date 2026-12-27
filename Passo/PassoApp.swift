@@ -24,6 +24,19 @@ struct PassoApp: App {
     /// which is why Settings shows a "takes effect after restart" note.
     static func makeContainer() -> ModelContainer {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-uitest-system-share") {
+            let folder = URL.applicationSupportDirectory.appending(path: "Passo/UITestSystemShare")
+            do {
+                if ProcessInfo.processInfo.arguments.contains("-uitest-reset-system-share"),
+                   FileManager.default.fileExists(atPath: folder.path) {
+                    try FileManager.default.removeItem(at: folder)
+                }
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                return try ModelContainer(for: Ticket.self, configurations: ModelConfiguration(
+                    url: folder.appending(path: "UITest.store"), cloudKitDatabase: .none
+                ))
+            } catch { fatalError("Unable to create isolated system-share store: \(error)") }
+        }
         if ProcessInfo.processInfo.arguments.contains("-uitest-share-fixture") {
             let folder = URL.applicationSupportDirectory.appending(path: "Passo/UITestShareQueue")
             do {
@@ -115,6 +128,7 @@ struct PassoApp: App {
         // Base preview fixtures only on a fresh store.
         if !ProcessInfo.processInfo.arguments.contains("-uitest-empty"),
            !ProcessInfo.processInfo.arguments.contains("-uitest-share-fixture"),
+           !ProcessInfo.processInfo.arguments.contains("-uitest-system-share"),
            (try? ctx.fetchCount(FetchDescriptor<Ticket>())) == 0 {
             for type in TicketType.allCases {
                 ctx.insert(Ticket.preview(type))

@@ -2342,6 +2342,39 @@
           }
         }
       }
+    },
+    "未识别到票据信息，请手动填写。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No ticket details recognized. Enter them manually."
+          }
+        }
+      }
+    },
+    "原始共享图片": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original shared image"
+          }
+        }
+      }
+    },
+    "条码内容": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Barcode content"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
