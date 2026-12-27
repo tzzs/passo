@@ -1,5 +1,6 @@
 import XCTest
 import UIKit
+import CoreImage
 @testable import Passo
 
 @MainActor
@@ -126,6 +127,16 @@ final class LocalTicketIntelligenceTests: XCTestCase {
         let expected = TicketFieldSuggestion(title: "Fast")
         let result = await LocalTicketIntelligence.boundedResult(timeout: .seconds(1)) { expected }
         XCTAssertEqual(result, expected)
+    }
+
+    func testCameraFrameRendererRotatesAndBoundsImageEvidence() throws {
+        let frame = CIImage(color: CIColor(color: .blue))
+            .cropped(to: CGRect(x: 0, y: 0, width: 2400, height: 1200))
+        let data = try XCTUnwrap(CameraFrameRenderer().render(frame, orientation: .right))
+        XCTAssertTrue(LocalRecognitionImage.isValid(data))
+        let image = try XCTUnwrap(UIImage(data: data)?.cgImage)
+        XCTAssertEqual(image.width, 800)
+        XCTAssertEqual(image.height, 1600)
     }
 
     func testModelCannotReintroduceCrossLinePhantomSeat() {

@@ -43,7 +43,7 @@ final class CameraService: NSObject, ObservableObject {
     // Accessed only from ocrQueue — nonisolated(unsafe) avoids actor-isolation error
     nonisolated(unsafe) private var lastOCRFrameTime: CFTimeInterval = 0
     private nonisolated static let ocrInterval: CFTimeInterval = 1.5
-    private nonisolated static let frameImageContext = CIContext()
+    private nonisolated static let frameRenderer = CameraFrameRenderer()
 
     // MARK: Lifecycle
 
@@ -216,12 +216,9 @@ extension CameraService: AVCaptureVideoDataOutputSampleBufferDelegate {
 
         let imageData: Data?
         if captureRecognitionImages {
-            let ci = CIImage(cvPixelBuffer: pixelBuffer).oriented(orientation)
             // Only an ephemeral, bounded frame is retained for the optional
             // local model. The camera never stores a full video or uploads it.
-            imageData = Self.frameImageContext.createCGImage(ci, from: ci.extent).flatMap {
-                LocalRecognitionImage.makeData(from: UIImage(cgImage: $0))
-            }
+            imageData = Self.frameRenderer.render(CIImage(cvPixelBuffer: pixelBuffer), orientation: orientation)
         } else {
             imageData = nil
         }
@@ -229,6 +226,19 @@ extension CameraService: AVCaptureVideoDataOutputSampleBufferDelegate {
             self.latestOCRText = text
             self.latestOCRImageData = imageData
         }
+    }
+}
+
+// CIContext is immutable and supports concurrent rendering per Apple's
+// documentation. Xcode 16.4's SDK lacks its Sendable annotation. Keep
+// the immutable context private; do not share mutable CIFilter state.
+struct CameraFrameRenderer: @unchecked Sendable {
+    private let context = CIContext()
+
+    func render(_ image: CIImage, orientation: CGImagePropertyOrientation) -> Data? {
+        let oriented = image.oriented(orientation)
+        guard let cgImage = context.createCGImage(oriented, from: oriented.extent) else { return nil }
+        return LocalRecognitionImage.makeData(from: UIImage(cgImage: cgImage))
     }
 }
 
