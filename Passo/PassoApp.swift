@@ -118,6 +118,28 @@ struct PassoApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                #if DEBUG && targetEnvironment(simulator)
+                // Local QA only. There is no public API to identify what the
+                // physical sensor aperture hides; never enable on hardware.
+                .overlay {
+                    if ProcessInfo.processInfo.arguments.contains("-uitest-screenshot-brand-probe"),
+                       ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone18,1" {
+                        GeometryReader { proxy in
+                            if proxy.size.height > proxy.size.width,
+                               proxy.size.width >= 390 && proxy.size.width <= 430 {
+                                Text("Passo")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 60, height: 12)
+                                    .position(x: proxy.size.width / 2, y: 29)
+                            }
+                        }
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                }
+                #endif
                 .environmentObject(store)
                 .task { await store.refreshEntitlements() }
                 .task {

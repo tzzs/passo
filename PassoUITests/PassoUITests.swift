@@ -328,6 +328,7 @@ final class PassoUITests: XCTestCase {
         search.typeText("no match QA 93821")
         let reset = app.buttons["walletNoResults.action"]
         XCTAssertTrue(reset.waitForExistence(timeout: 4), "Search misses are not an empty library")
+        XCTAssertGreaterThanOrEqual(reset.frame.height, 44)
 
         // Switch with the keyboard up, then return to the preserved query.
         upcoming.tap()
@@ -344,22 +345,46 @@ final class PassoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["今天"].waitForExistence(timeout: 3))
         snap("tabs_filters_reset")
 
+        let menu = app.buttons["walletTypeMenu"]
         let movie = app.buttons["walletTypeFilter.movie"]
         let allTypes = app.buttons["walletTypeFilter.all"]
-        XCTAssertTrue(movie.isHittable)
-        XCTAssertGreaterThanOrEqual(movie.frame.height, 44)
-        movie.tap()
-        XCTAssertTrue(movie.isSelected)
-        XCTAssertFalse(allTypes.isSelected)
-        XCTAssertFalse(app.staticTexts["G1234"].exists)
-        upcoming.tap()
-        XCTAssertTrue(card.waitForExistence(timeout: 3))
-        all.tap()
-        XCTAssertTrue(movie.waitForExistence(timeout: 3))
-        XCTAssertTrue(movie.isSelected, "Ticket type selection is retained when switching modes")
-        allTypes.tap()
-        XCTAssertTrue(allTypes.isSelected)
-        XCTAssertTrue(app.staticTexts["G1234"].waitForExistence(timeout: 3))
+        if menu.exists {
+            XCTAssertTrue(menu.isHittable)
+            XCTAssertGreaterThanOrEqual(menu.frame.height, 44)
+            menu.tap()
+            let movieOption = app.buttons["电影"].firstMatch
+            XCTAssertTrue(movieOption.waitForExistence(timeout: 3))
+            movieOption.tap()
+            XCTAssertFalse(app.staticTexts["G1234"].exists)
+            XCTAssertEqual(menu.value as? String, "电影")
+            upcoming.tap()
+            XCTAssertTrue(card.waitForExistence(timeout: 3))
+            all.tap()
+            XCTAssertTrue(menu.waitForExistence(timeout: 3))
+            XCTAssertEqual(menu.value as? String, "电影", "Selection survives switching")
+            menu.tap()
+            let allOption = app.buttons["全部"].firstMatch
+            XCTAssertTrue(allOption.waitForExistence(timeout: 3))
+            allOption.tap()
+            XCTAssertEqual(menu.value as? String, "全部")
+            XCTAssertTrue(app.staticTexts["G1234"].waitForExistence(timeout: 3))
+            snap("accessible_filter_restored")
+        } else {
+            XCTAssertTrue(movie.isHittable)
+            XCTAssertGreaterThanOrEqual(movie.frame.height, 44)
+            movie.tap()
+            XCTAssertTrue(movie.isSelected)
+            XCTAssertFalse(allTypes.isSelected)
+            XCTAssertFalse(app.staticTexts["G1234"].exists)
+            upcoming.tap()
+            XCTAssertTrue(card.waitForExistence(timeout: 3))
+            all.tap()
+            XCTAssertTrue(movie.waitForExistence(timeout: 3))
+            XCTAssertTrue(movie.isSelected, "Ticket type selection is retained when switching modes")
+            allTypes.tap()
+            XCTAssertTrue(allTypes.isSelected)
+            XCTAssertTrue(app.staticTexts["G1234"].waitForExistence(timeout: 3))
+        }
     }
 
     func testNoUpcomingOffersSavedUndatedTicket() throws {
@@ -369,6 +394,7 @@ final class PassoUITests: XCTestCase {
         let action = app.buttons["walletNoUpcoming.action"]
         XCTAssertTrue(action.waitForExistence(timeout: 5))
         XCTAssertEqual(action.label, "View all tickets")
+        XCTAssertGreaterThanOrEqual(action.frame.height, 44)
         snap("tabs_no_upcoming_en")
         action.tap()
         XCTAssertTrue(app.buttons["segment.全部"].isSelected)

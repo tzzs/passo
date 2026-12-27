@@ -5,6 +5,7 @@
     "%lld天": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"%lldd"}}}},
     "暂无即将使用的票据": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"No upcoming tickets"}}}},
     "继续在全部票据中查看已保存的内容。": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Find your saved tickets in All."}}}},
+    "搜索票据": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Search tickets"}}}},
     "查看全部票据": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"View all tickets"}}}},
     "没有符合条件的票据": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"No matching tickets"}}}},
     "试试其他关键词或票据类型。": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Try another search or ticket type."}}}},

@@ -144,7 +144,7 @@ struct WalletView: View {
     @ViewBuilder
     private var searchFilterBar: some View {
         if filter == .all {
-            VStack(spacing: 10) {
+            VStack(spacing: dynamicTypeSize.isAccessibilitySize ? AppSpacing.md : 10) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 14))
@@ -152,7 +152,9 @@ struct WalletView: View {
                     TextField(
                         "搜索标题、场馆、座位、标签",
                         text: $searchText,
-                        prompt: Text("搜索标题、场馆、座位、标签")
+                        prompt: Text(dynamicTypeSize.isAccessibilitySize
+                                     ? LocalizedStringKey("搜索票据")
+                                     : LocalizedStringKey("搜索标题、场馆、座位、标签"))
                             .foregroundColor(isDark ? .white.opacity(0.7) : Color(hex: "#625F59"))
                     )
                         .font(.subheadline)
@@ -179,14 +181,18 @@ struct WalletView: View {
                 .background(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.04))
                 .clipShape(RoundedRectangle(cornerRadius: AppSpacing.radiusButton, style: .continuous))
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        typeFilterChip(nil, label: String(localized: "全部"))
-                        ForEach(ticketTypeFilters, id: \.rawValue) { type in
-                            typeFilterChip(type, label: type.displayName)
+                if dynamicTypeSize.isAccessibilitySize {
+                    accessibleTypeFilter
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            typeFilterChip(nil, label: String(localized: "全部"))
+                            ForEach(ticketTypeFilters, id: \.rawValue) { type in
+                                typeFilterChip(type, label: type.displayName)
+                            }
                         }
+                        .padding(.horizontal, 2)
                     }
-                    .padding(.horizontal, 2)
                 }
             }
             .padding(.horizontal, AppSpacing.md)
@@ -197,6 +203,71 @@ struct WalletView: View {
     // 票据 tab excludes .member (那是卡包).
     private var ticketTypeFilters: [TicketType] {
         [.movie, .concert, .train, .scenic, .generic]
+    }
+
+    // Accessibility sizes use one expandable, full-width control instead of
+    // giant horizontal chips, which cut the remaining viewport and hide choices.
+    private var accessibleTypeFilter: some View {
+        Menu {
+            accessibleTypeOption(nil, label: String(localized: "全部"))
+            ForEach(ticketTypeFilters, id: \.rawValue) { type in
+                accessibleTypeOption(type, label: type.displayName)
+            }
+        } label: {
+            HStack(alignment: .center, spacing: 12) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        Text("票据类型")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                        Spacer(minLength: 8)
+                        Text(typeFilter?.displayName ?? String(localized: "全部"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("票据类型")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(typeFilter?.displayName ?? String(localized: "全部"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(minHeight: 44)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.04),
+                        in: RoundedRectangle(cornerRadius: AppSpacing.radiusButton))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("票据类型")
+        .accessibilityValue(typeFilter?.displayName ?? String(localized: "全部"))
+        .accessibilityIdentifier("walletTypeMenu")
+    }
+
+    private func accessibleTypeOption(_ type: TicketType?, label: String) -> some View {
+        Button {
+            typeFilter = type
+        } label: {
+            if typeFilter == type {
+                Label(label, systemImage: "checkmark")
+            } else {
+                Text(label)
+            }
+        }
+        .accessibilityIdentifier("walletTypeFilter.\(type?.rawValue ?? "all")")
     }
 
     private func typeFilterChip(_ type: TicketType?, label: String) -> some View {
@@ -532,7 +603,7 @@ struct WalletView: View {
         ].filter { !$0.isEmpty }.joined(separator: " · ")
 
         return HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: dynamicTypeSize.isAccessibilitySize ? AppSpacing.sm : 4) {
                 // Type badge + title on one line — badge keeps its intrinsic size,
                 // title fills the rest and truncates if long.
                 let layout = dynamicTypeSize.isAccessibilitySize
@@ -544,14 +615,16 @@ struct WalletView: View {
                     Text(ticket.title.isEmpty ? String(localized: "未识别标题") : ticket.title)
                         .font(.headline)
                         .foregroundStyle(ink)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if !detail.isEmpty {
                     Text(detail)
                         .font(.caption)
                         .foregroundStyle(sub)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -562,7 +635,7 @@ struct WalletView: View {
                 .foregroundStyle(accent.opacity(0.5))
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 13)
+        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 16 : 13)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(isDark ? Color.white.opacity(0.06) : Color(hex: "#FDFCF8"))
         .clipShape(RoundedRectangle(cornerRadius: AppSpacing.radiusCard, style: .continuous))
@@ -657,16 +730,34 @@ struct WalletView: View {
         identifier: String,
         action: @escaping () -> Void
     ) -> some View {
-        ContentUnavailableView {
-            Label(title, systemImage: icon)
-        } description: {
-            Text(subtitle)
-        } actions: {
-            Button(actionTitle, action: action)
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .accessibilityIdentifier(identifier + ".action")
+        VStack(spacing: AppSpacing.md) {
+            Image(systemName: icon)
+                .font(.system(size: 30, weight: .regular))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            VStack(spacing: AppSpacing.sm) {
+                Text(title)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button(action: action) {
+                Text(actionTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, AppSpacing.md)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier(identifier + ".action")
         }
+        .frame(maxWidth: .infinity)
         .padding(.vertical, AppSpacing.xl)
     }
 
