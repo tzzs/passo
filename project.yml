@@ -83,6 +83,7 @@ targets:
     settings:
       base:
         INFOPLIST_FILE: Passo/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 
   PassoShareExtension:
     type: app-extension

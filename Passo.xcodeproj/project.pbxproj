@@ -68,6 +68,7 @@
 		D147F629DE59E5A01080DD60 /* NextTicketIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9E5021395F1F89F708B89A3 /* NextTicketIntent.swift */; };
 		D5A002BA5101A4D7409F8268 /* ProUpgradeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C1DF6A4D119802D65B15991 /* ProUpgradeSheet.swift */; };
 		DBC103AA4BC43C2C12566A0C /* TicketActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0592D160470B9276FBF22E7 /* TicketActivityAttributes.swift */; };
+		DC6A1C90933C0ECC1FA2A84C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F98752CBD1313C5553343696 /* Assets.xcassets */; };
 		DF133A5D7D0886433F43ADF8 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 005F63129939C98035F67E02 /* Localizable.xcstrings */; };
 		DF44C288ACCAB05E8647187C /* LocalTicketIntelligenceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C8FCF5BBBAA048BC5CA7A6B /* LocalTicketIntelligenceTests.swift */; };
 		E0E127DEAED7F0F6ED9C98F4 /* PassBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21CCD280CACB4267082FB60B /* PassBuilder.swift */; };
@@ -215,6 +216,7 @@
 		EE169E8AD9AAFB1F47FADF29 /* TicketModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TicketModelTests.swift; sourceTree = "<group>"; };
 		F056606A6ADCE2DECE67CFD1 /* TicketCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TicketCardView.swift; sourceTree = "<group>"; };
 		F3C774AA6235FBDA439AC9D0 /* TicketMigrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TicketMigrationTests.swift; sourceTree = "<group>"; };
+		F98752CBD1313C5553343696 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		FCE1EC0A750A2164DE38A167 /* StoreService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreService.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -259,6 +261,7 @@
 		301D739E8F31B59796D45D55 /* Passo */ = {
 			isa = PBXGroup;
 			children = (
+				F98752CBD1313C5553343696 /* Assets.xcassets */,
 				A7372016D63A2348DAD153AE /* ContentView.swift */,
 				A5828C11113B0230DCC90670 /* Info.plist */,
 				98D1F43C8F8EDB62BD860B15 /* Localizable.xcstrings */,
@@ -631,6 +634,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				DC6A1C90933C0ECC1FA2A84C /* Assets.xcassets in Resources */,
 				81F62E5F929E980C065E6A6E /* Localizable.xcstrings in Resources */,
 				15DAA7D09B3C0A810D95D76F /* Passo.storekit in Resources */,
 			);
