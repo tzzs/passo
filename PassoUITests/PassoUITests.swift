@@ -9,7 +9,7 @@ final class PassoUITests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         // -uitest skips first-launch onboarding for a deterministic start.
-        app.launchArguments = ["-uitest"]
+        app.launchArguments = ["-uitest", "-AppleLanguages", "(zh-Hans)"]
         app.launch()
     }
 
@@ -196,7 +196,7 @@ final class PassoUITests: XCTestCase {
     func testRenewalFlowFromArchive() throws {
         // setUp already launched without the seed; relaunch with it.
         app.terminate()
-        app.launchArguments = ["-uitest", "-uitest-seed-expired"]
+        app.launchArguments = ["-uitest", "-uitest-seed-expired", "-AppleLanguages", "(zh-Hans)"]
         app.launch()
 
         // Enter the archive from the 票据 tab.
@@ -264,7 +264,7 @@ final class PassoUITests: XCTestCase {
         XCTAssertTrue(card.waitForExistence(timeout: 2))
         card.tap()
 
-        let moreButton = app.buttons["More"]
+        let moreButton = app.buttons["detailMoreMenu"]
         XCTAssertTrue(moreButton.waitForExistence(timeout: 2))
         moreButton.tap()
 

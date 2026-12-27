@@ -118,6 +118,5 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -parallel-testing-enabled NO \
             -only-testing:PassoTests \
-            -only-testing:PassoUITests/PassoUITests/testAchievementCenterAndLiveUnlock \
-            -only-testing:PassoUITests/PassoUITests/testShareQueueRecoveryAcrossColdLaunches \
+            -only-testing:PassoUITests \
             CODE_SIGNING_ALLOWED=NO

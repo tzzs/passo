@@ -398,6 +398,8 @@ struct PassDetailView: View {
                     .frame(width: 44, height: 44)          // HIG 44pt hit target
                     .contentShape(Circle())
             }
+            .accessibilityLabel("更多操作")
+            .accessibilityIdentifier("detailMoreMenu")
         }
         .padding(.horizontal, hPad)
         .padding(.top, 8)
