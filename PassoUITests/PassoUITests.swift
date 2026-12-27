@@ -650,10 +650,15 @@ final class PassoUITests: XCTestCase {
                 sleep(1)
             } else { break }
         }
+        // A clean Photos app asks about notifications after its welcome. Decline
+        // only on the dedicated simulator: notifications are irrelevant to share.
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let deny = springboard.alerts.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "不允许", "Don't Allow")).firstMatch
+        if deny.waitForExistence(timeout: 4) { deny.tap() }
         sleep(1)
         snap("photos_library")
         print("Photos initial AX: \(photos.debugDescription)")
-        let photosGrid = photos.cells.allElementsBoundByIndex.filter { $0.isHittable && $0.frame.height > 50 && $0.frame.height < 350 }
+        let photosGrid = photos.images.matching(identifier: "PXGGridLayout-Info").allElementsBoundByIndex.filter { $0.isHittable }
         guard let latest = photosGrid.last else {
             XCTFail("Photos grid has no accessible synthetic photo cell")
             return
