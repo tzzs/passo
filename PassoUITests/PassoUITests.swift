@@ -656,6 +656,8 @@ final class PassoUITests: XCTestCase {
         let deny = springboard.alerts.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "不允许", "Don't Allow")).firstMatch
         if deny.waitForExistence(timeout: 4) { deny.tap() }
         sleep(1)
+        let back = photos.buttons["PUOneUpBarButtonItemIdentifierDone"]
+        if back.exists && back.isHittable { back.tap() }
         snap("photos_library")
         print("Photos initial AX: \(photos.debugDescription)")
         let photosGrid = photos.images.matching(identifier: "PXGGridLayout-Info").allElementsBoundByIndex
@@ -674,8 +676,8 @@ final class PassoUITests: XCTestCase {
             let origin = photos.coordinate(withNormalizedOffset: .zero)
             origin.withOffset(CGVector(dx: frame.midX - photos.frame.minX, dy: frame.midY - photos.frame.minY)).tap()
         }
-        let share = photos.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Share", "分享")).firstMatch
-        if !share.exists { photos.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+        let share = photos.buttons["PUOneUpBarButtonItemIdentifierShare"]
+        if !share.waitForExistence(timeout: 3) { photos.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         snap("photos_selected_image")
         print("Photos selected AX: \(photos.debugDescription)")
         XCTAssertTrue(share.waitForExistence(timeout: 5))
