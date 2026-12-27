@@ -46,24 +46,23 @@ enum TicketParser {
     static func runOCR(on image: UIImage) async -> String {
         guard let cgImage = image.cgImage else { return "" }
 
-        return await withCheckedContinuation { continuation in
-            let request = VNRecognizeTextRequest { request, _ in
-                let lines = (request.results as? [VNRecognizedTextObservation] ?? [])
-                    .compactMap { $0.topCandidates(1).first?.string }
-                // Keep line breaks: extractTitle() relies on per-line splitting.
-                continuation.resume(returning: lines.joined(separator: "\n"))
-            }
-            request.recognitionLevel = .accurate
-            request.recognitionLanguages = ["zh-Hans", "en-US"]
-            request.usesLanguageCorrection = true
+        // Vision is synchronous here. Reading the request results after
+        // perform avoids a continuation that can hang if Vision throws before
+        // invoking its completion handler.
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["zh-Hans", "en-US"]
+        request.usesLanguageCorrection = true
 
-            let handler = VNImageRequestHandler(
-                cgImage: cgImage,
-                orientation: cgImagePropertyOrientation(from: image.imageOrientation),
-                options: [:]
-            )
-            try? handler.perform([request])
-        }
+        let handler = VNImageRequestHandler(
+            cgImage: cgImage,
+            orientation: cgImagePropertyOrientation(from: image.imageOrientation),
+            options: [:]
+        )
+        do { try handler.perform([request]) } catch { return "" }
+        return (request.results ?? [])
+            .compactMap { $0.topCandidates(1).first?.string }
+            .joined(separator: "\n")
     }
 
     /// Run barcode detection and OCR on a still image.

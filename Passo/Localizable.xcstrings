@@ -2287,6 +2287,61 @@
           }
         }
       }
+    },
+    "丢弃这次导入？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard this import?"
+          }
+        }
+      }
+    },
+    "丢弃": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard"
+          }
+        }
+      }
+    },
+    "待确认的共享内容将被移除。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The pending shared item will be removed."
+          }
+        }
+      }
+    },
+    "丢弃导入": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard import"
+          }
+        }
+      }
+    },
+    "继续确认共享导入": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue reviewing shared item"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

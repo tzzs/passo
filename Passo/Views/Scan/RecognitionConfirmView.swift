@@ -17,6 +17,10 @@ struct RecognitionConfirmView: View {
     /// `.edit` = editing an already-saved ticket (single 保存 button, no gates).
     enum Mode { case confirm, edit }
     var mode: Mode = .confirm
+    /// Called only after a successful save or explicit discard of a shared item.
+    var onShareResolved: (() -> Void)?
+    @State private var showDiscardShare = false
+    @State private var didPersistTicket = false
 
     @AppStorage("signingNodePreference") private var nodeRaw = NodePreference.auto.rawValue
     @AppStorage("isPro") private var isPro = false
@@ -109,6 +113,15 @@ struct RecognitionConfirmView: View {
         }, message: {
             Text("票夹里已有一张条码、日期、场馆都相同的票据。")
         })
+        .alert("丢弃这次导入？", isPresented: $showDiscardShare) {
+            Button("丢弃", role: .destructive) {
+                onShareResolved?()
+                dismiss()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("待确认的共享内容将被移除。")
+        }
         .sheet(isPresented: $showProGate) {
             ProUpgradeSheet()
                 .environmentObject(StoreService.shared)
@@ -155,7 +168,16 @@ struct RecognitionConfirmView: View {
                 .foregroundStyle(isDark ? .white : .black)
                 .accessibilityIdentifier(mode == .edit ? "editTicketTitle" : "confirmInfoTitle")
             Spacer()
-            Color.clear.frame(width: 44)
+            if onShareResolved != nil {
+                GlassPillButton(isDark: isDark, action: { showDiscardShare = true }) {
+                    AnyView(Image(systemName: "trash").foregroundStyle(.red))
+                }
+                .accessibilityLabel("丢弃导入")
+                .accessibilityIdentifier("discardShareImport")
+                .disabled(isSigning || didPersistTicket)
+            } else {
+                Color.clear.frame(width: 44)
+            }
         }
         .padding(.horizontal, AppSpacing.md)
         .padding(.top, boundedTopInset + AppSpacing.sm)
@@ -508,7 +530,7 @@ struct RecognitionConfirmView: View {
                 .clipShape(RoundedRectangle(cornerRadius: AppSpacing.radiusButton))
                 .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
             }
-            .disabled(isSigning)
+            .disabled(isSigning || didPersistTicket)
 
             // Save-only path — useful when signing server is unavailable
             Button {
@@ -518,7 +540,7 @@ struct RecognitionConfirmView: View {
                     .font(.system(size: 14))
                     .foregroundStyle(.secondary)
             }
-            .disabled(isSigning)
+            .disabled(isSigning || didPersistTicket)
         }
         .padding(.horizontal, AppSpacing.lg)
         .padding(.top, AppSpacing.sm)
@@ -688,6 +710,7 @@ struct RecognitionConfirmView: View {
     /// avoid showing a misleading success toast.
     @discardableResult
     private func persistTicket(addedToWallet: Bool) -> Bool {
+        guard !didPersistTicket else { return false }
         ticket.isAddedToWallet = addedToWallet
         // Insert only if the ticket has no persistent model ID yet
         if ticket.persistentModelID.storeIdentifier == nil {
@@ -695,12 +718,15 @@ struct RecognitionConfirmView: View {
         }
         do {
             try modelContext.save()
+            didPersistTicket = true
+            onShareResolved?()
             var kinds: [AchievementEvent.Kind] = [.ticketImported]
             if ticket.isCard { kinds.append(.cardCreated) }
             if addedToWallet { kinds.append(.walletAdded) }
             AchievementService.shared.record(kinds, ticket: ticket)
             return true
         } catch {
+            // Keep the uncommitted shared payload for retry; do not acknowledge.
             saveError = "保存失败：\(error.localizedDescription)"
             return false
         }

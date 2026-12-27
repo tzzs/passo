@@ -55,7 +55,7 @@ final class AchievementService: ObservableObject {
         banner = current
         hideTask?.cancel()
         hideTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(5))
+            try? await Task.sleep(for: .seconds(8))
             guard !Task.isCancelled, self?.banner?.id == current.id else { return }
             self?.banner = nil
         }

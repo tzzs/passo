@@ -33,7 +33,10 @@ struct ContentView: View {
     @State private var selectedTab:      AppTab = .tickets
     @State private var showScanSheet     = false  // ScanView fullScreenCover
     @State private var showPhotoImport   = false  // PhotoImportView sheet
+    @Environment(\.modelContext) private var modelContext
     @Environment(\.scenePhase) private var scenePhase
+    @State private var didResolveShare = false
+    @State private var shareDeferred = false
     @State private var activeSharePayload: ShareImportService.Payload?
     @State private var shareImportTicket: Ticket?
     @State private var manualTicket: Ticket?
@@ -74,11 +77,27 @@ struct ContentView: View {
                 .tag(AppTab.settings)
         }
         .overlay(alignment: .top) {
-            if let banner = achievements.banner {
-                AchievementUnlockBanner(banner: banner) {
-                    achievements.dismissBanner()
-                    selectedTab = .settings
-                    showAchievements = true
+            if !showScanSheet, !showPhotoImport, !showOnboarding, manualTicket == nil, shareImportTicket == nil {
+                VStack(spacing: AppSpacing.sm) {
+                    if let banner = achievements.banner {
+                        AchievementUnlockBanner(banner: banner) {
+                            achievements.dismissBanner()
+                            selectedTab = .settings
+                            showAchievements = true
+                        }
+                    }
+                    if shareDeferred {
+                        Button {
+                            handleShareImport()
+                        } label: {
+                            Label("继续确认共享导入", systemImage: "square.and.arrow.down")
+                                .padding(AppSpacing.sm)
+                                .frame(maxWidth: .infinity)
+                                .background(.regularMaterial, in: Capsule())
+                        }
+                        .padding(.horizontal, AppSpacing.md)
+                        .accessibilityIdentifier("resumeShareImport")
+                    }
                 }
                 .padding(.top, AppSpacing.sm)
             }
@@ -91,7 +110,7 @@ struct ContentView: View {
         }
         // Share-extension import path — ticket arrives via passo:// URL or NSNotification
         .sheet(item: $shareImportTicket, onDismiss: finishShareImport) { ticket in
-            RecognitionConfirmView(ticket: ticket)
+            RecognitionConfirmView(ticket: ticket, onShareResolved: resolveShareImport)
         }
         // Manual create — empty ticket from the + menu's "手动新建"
         .sheet(item: $manualTicket, onDismiss: handleShareImport) { ticket in
@@ -132,21 +151,55 @@ struct ContentView: View {
     }
 
     private func handleShareImport() {
-        guard activeSharePayload == nil, !showScanSheet, !showPhotoImport, !showOnboarding, manualTicket == nil,
-              let payload = ShareImportService.nextPendingPayload() else { return }
-        activeSharePayload = payload
-        let ticket = TicketParser.parse(barcodeValue: payload.barcodeValue, ocrText: payload.ocrText)
-        ticket.barcodeFormat = payload.barcodeFormat
-        ticket.thumbnailData = payload.thumbnailData
-        ticket.sourceApp = "共享扩展"
-        shareImportTicket = ticket
+        guard activeSharePayload == nil, !showScanSheet, !showPhotoImport, !showOnboarding, manualTicket == nil else { return }
+        while let payload = ShareImportService.nextPendingPayload() {
+            // Only skip a payload after a successful persisted save. Do not use
+            // barcode/date heuristics: distinct shares can legitimately match.
+            let ticketID = payload.ticketID
+            let descriptor = FetchDescriptor<Ticket>(predicate: #Predicate { $0.id == ticketID })
+            do {
+                if try modelContext.fetchCount(descriptor) > 0 {
+                    guard ShareImportService.acknowledge(payload) else {
+                        shareDeferred = true
+                        return
+                    }
+                    continue
+                }
+            } catch {
+                shareDeferred = true
+                return
+            }
+            activeSharePayload = payload
+            shareDeferred = false
+            didResolveShare = false
+            let ticket = TicketParser.parse(barcodeValue: payload.barcodeValue, ocrText: payload.ocrText)
+            ticket.id = ticketID
+            ticket.barcodeFormat = payload.barcodeFormat
+            ticket.thumbnailData = payload.thumbnailData
+            ticket.sourceApp = "共享扩展"
+            shareImportTicket = ticket
+            return
+        }
+        shareDeferred = false
+    }
+
+    /// A successful save or explicit discard consumes the payload immediately.
+    /// Leaving the sheet or terminating the app does *not* consume a draft.
+    private func resolveShareImport() {
+        guard let payload = activeSharePayload else { return }
+        didResolveShare = ShareImportService.acknowledge(payload)
     }
 
     private func finishShareImport() {
-        if let activeSharePayload { ShareImportService.acknowledge(activeSharePayload) }
         activeSharePayload = nil
-        handleShareImport()
+        if didResolveShare {
+            didResolveShare = false
+            handleShareImport()
+        } else {
+            shareDeferred = true
+        }
     }
+
 }
 
 #Preview {

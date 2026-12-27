@@ -17,11 +17,14 @@ final class ShareImportQueueTests: XCTestCase {
         XCTAssertEqual(firstPayload.barcodeValue, "synthetic-one")
         XCTAssertEqual(firstPayload.thumbnailData, thumbnail)
         XCTAssertEqual(ShareImportService.nextPendingPayload(in: container)?.barcodeValue, "synthetic-one")
-        ShareImportService.acknowledge(firstPayload)
+        XCTAssertEqual(ShareImportService.nextPendingPayload(in: container)?.ticketID, firstPayload.ticketID)
+        XCTAssertTrue(ShareImportService.acknowledge(firstPayload))
         let secondPayload = try XCTUnwrap(ShareImportService.nextPendingPayload(in: container))
         XCTAssertEqual(secondPayload.barcodeValue, "synthetic-two")
         XCTAssertNil(secondPayload.thumbnailData)
-        ShareImportService.acknowledge(secondPayload)
+        XCTAssertNotEqual(secondPayload.ticketID, firstPayload.ticketID)
+        XCTAssertTrue(ShareImportService.acknowledge(secondPayload))
+        XCTAssertTrue(ShareImportService.acknowledge(secondPayload), "Cleanup after a previous successful acknowledgement is idempotent")
         XCTAssertNil(ShareImportService.nextPendingPayload(in: container))
     }
 

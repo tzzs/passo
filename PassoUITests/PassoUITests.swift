@@ -34,12 +34,58 @@ final class PassoUITests: XCTestCase {
         XCTAssertTrue(save.waitForExistence(timeout: 3))
         save.tap()
         let banner = app.buttons["achievementUnlockBanner"]
-        XCTAssertTrue(banner.waitForExistence(timeout: 4), "First manual ticket should unlock a live achievement")
+        let tappable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: banner)
+        XCTAssertEqual(XCTWaiter.wait(for: [tappable], timeout: 8), .completed, "First manual ticket should show a tappable live achievement after confirmation closes")
         banner.tap()
         XCTAssertTrue(app.staticTexts["achievementLevel"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["起步"].exists)
         XCTAssertTrue(app.staticTexts["初次收藏"].exists)
         XCTAssertFalse(banner.exists, "A displayed banner should not repeat")
+    }
+
+    /// This is an isolated queue/UI fixture, not an assertion of real App Group
+    /// sharing. It exercises cold-launch, interruption, save, and reopen.
+    func testShareQueueRecoveryAcrossColdLaunches() throws {
+        app.terminate()
+        let arguments = ["-uitest", "-uitest-share-fixture", "-AppleLanguages", "(zh-Hans)"]
+        app.launchArguments = arguments + ["-uitest-reset-share-fixture"]
+        app.launch()
+
+        let confirm = app.staticTexts["confirmInfoTitle"]
+        let title = app.textFields["活动名称"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.waitForExistence(timeout: 3))
+        XCTAssertEqual(title.value as? String, "Synthetic Film Ticket")
+
+        // Termination before save must not remove the first queued item.
+        app.terminate()
+        app.launchArguments = arguments
+        app.launch()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.value as? String, "Synthetic Film Ticket")
+        app.buttons["仅保存到票夹"].tap()
+
+        let second = NSPredicate(format: "value == %@", "Synthetic Web Ticket")
+        let secondTitle = XCTNSPredicateExpectation(predicate: second, object: title)
+        XCTAssertEqual(XCTWaiter.wait(for: [secondTitle], timeout: 8), .completed)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.value as? String, "Synthetic Web Ticket")
+        app.buttons["仅保存到票夹"].tap()
+
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: confirm)
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 8), .completed)
+        for _ in 0..<2 {
+            app.terminate()
+            app.launch()
+            let all = app.buttons["segment.全部"]
+            XCTAssertTrue(all.waitForExistence(timeout: 3))
+            all.tap()
+            XCTAssertTrue(app.staticTexts["Synthetic Film Ticket"].firstMatch.waitForExistence(timeout: 3))
+            XCTAssertTrue(app.staticTexts["Synthetic Web Ticket"].firstMatch.waitForExistence(timeout: 3))
+            XCTAssertFalse(confirm.exists)
+        }
     }
 
     /// 卡包 tab — membership card grid.

@@ -11,13 +11,19 @@ import UniformTypeIdentifiers
 final class ShareViewController: UIViewController {
 
     private let appGroupID = "group.com.passo.app"
-    private let passoURL   = URL(string: "passo://import")!
+    private var didStart = false
 
     // MARK: Lifecycle
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor.systemBackground
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !didStart else { return }
+        didStart = true
         extractAndProcess()
     }
 
@@ -81,14 +87,19 @@ final class ShareViewController: UIViewController {
         )
 
         let barcodeReq = VNDetectBarcodesRequest()
-        barcodeReq.symbologies = [.qr, .dataMatrix, .aztec, .code128, .ean13, .itf14, .code39]
+        barcodeReq.symbologies = [.qr, .dataMatrix, .aztec, .code128, .ean13, .ean8, .itf14, .code39]
 
         let ocrReq = VNRecognizeTextRequest()
         ocrReq.recognitionLevel = .accurate
         ocrReq.recognitionLanguages = ["zh-Hans", "en-US"]
         ocrReq.usesLanguageCorrection = true
 
-        try? handler.perform([barcodeReq, ocrReq])
+        do {
+            try handler.perform([barcodeReq, ocrReq])
+        } catch {
+            cancel(message: "图片识别失败")
+            return
+        }
 
         let barcode = barcodeReq.results?.first
         let barcodeValue = barcode?.payloadStringValue ?? ""
@@ -132,22 +143,18 @@ final class ShareViewController: UIViewController {
             return
         }
 
-        // A share extension may not be allowed to open its host app by iOS.
-        // The queued payload remains available when Passo is opened manually.
-        extensionContext?.open(passoURL) { [weak self] opened in
-            Task { @MainActor in
-                guard let self else { return }
-                if opened {
-                    self.extensionContext?.completeRequest(returningItems: [], completionHandler: nil)
-                } else {
-                    let alert = UIAlertController(title: "已保存待导入票据", message: "请打开 Passo 查看并确认票据信息。", preferredStyle: .alert)
-                    alert.addAction(UIAlertAction(title: "完成", style: .default) { [weak self] _ in
-                        self?.extensionContext?.completeRequest(returningItems: [], completionHandler: nil)
-                    })
-                    self.present(alert, animated: true)
-                }
-            }
-        }
+        // The iOS Share extension point does not promise to foreground the
+        // containing app. Show truthful success after the durable write and ask
+        // the user to return manually; no unsupported URL-opening attempt.
+        let alert = UIAlertController(
+            title: String(localized: "已保存待导入票据"),
+            message: String(localized: "请打开 Passo 查看并确认票据信息。"),
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: String(localized: "完成"), style: .default) { [weak self] _ in
+            self?.extensionContext?.completeRequest(returningItems: [], completionHandler: nil)
+        })
+        present(alert, animated: true)
     }
 
     private func cancel(message: String) {

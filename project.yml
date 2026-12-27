@@ -7,6 +7,10 @@ options:
   xcodeVersion: "16.0"
   generateEmptyDirectories: true
 
+configFiles:
+  Debug: Config/Version.xcconfig
+  Release: Config/Version.xcconfig
+
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -40,7 +44,7 @@ targets:
       properties:
         CFBundleName: Passo
         CFBundleDisplayName: Passo
-        CFBundleShortVersionString: "1.0.0" # x-release-please-version
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "1"
         UILaunchStoryboardName: LaunchScreen
         UIApplicationSceneManifest:
@@ -88,7 +92,7 @@ targets:
       properties:
         CFBundleName: PassoShareExtension
         CFBundleDisplayName: Passo
-        CFBundleShortVersionString: "1.0.0" # x-release-please-version
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "1"
         NSExtension:
           NSExtensionAttributes:
@@ -127,7 +131,7 @@ targets:
       properties:
         CFBundleName: PassoWidget
         CFBundleDisplayName: Passo
-        CFBundleShortVersionString: "1.0.0" # x-release-please-version
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "1"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
@@ -160,9 +164,10 @@ targets:
       properties:
         CFBundleName: PassoWatch
         CFBundleDisplayName: Passo
-        CFBundleShortVersionString: "1.0.0" # x-release-please-version
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "1"
         WKApplication: true
+        WKCompanionAppBundleIdentifier: com.passo.app
     settings:
       base:
         SWIFT_VERSION: "6.0"

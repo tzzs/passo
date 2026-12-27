@@ -26,7 +26,9 @@ jobs:
           fetch-depth: 0
 
       - name: Lint conventions
-        run: python3 scripts/lint_agent_rules.py
+        run: |
+          python3 scripts/lint_agent_rules.py
+          python3 scripts/check_release_version.py
 
       - name: Prove the checks can fail
         run: python3 scripts/test_lint_agent_rules.py
@@ -97,6 +99,12 @@ jobs:
           extension="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/Passo.app/PlugIns/PassoShareExtension.appex"
           test -f "$extension/Info.plist"
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$extension/Info.plist")" = com.passo.app.share
+          app="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/Passo.app"
+          version="$(cat version.txt)"
+          for info in "$app/Info.plist" "$extension/Info.plist" "$app/PlugIns/PassoWidget.appex/Info.plist" "$app/Watch/PassoWatch.app/Info.plist"; do
+            test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$info")" = "$version"
+          done
+          test "$(/usr/libexec/PlistBuddy -c 'Print WKCompanionAppBundleIdentifier' "$app/Watch/PassoWatch.app/Info.plist")" = com.passo.app
 
       - name: Run local regression tests on iPhone simulator
         if: matrix.scheme == 'Passo'
@@ -111,4 +119,5 @@ jobs:
             -parallel-testing-enabled NO \
             -only-testing:PassoTests \
             -only-testing:PassoUITests/PassoUITests/testAchievementCenterAndLiveUnlock \
+            -only-testing:PassoUITests/PassoUITests/testShareQueueRecoveryAcrossColdLaunches \
             CODE_SIGNING_ALLOWED=NO

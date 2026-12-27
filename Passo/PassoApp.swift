@@ -24,6 +24,24 @@ struct PassoApp: App {
     /// which is why Settings shows a "takes effect after restart" note.
     static func makeContainer() -> ModelContainer {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-uitest-share-fixture") {
+            let folder = URL.applicationSupportDirectory.appending(path: "Passo/UITestShareQueue")
+            do {
+                if ProcessInfo.processInfo.arguments.contains("-uitest-reset-share-fixture") {
+                    if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
+                    let queue = folder.appending(path: "pending_imports")
+                    try FileManager.default.createDirectory(at: queue, withIntermediateDirectories: true)
+                    let imagePayload = ["barcode": "synthetic-image", "ocr": "Synthetic Film Ticket", "thumbnail": Data([42]).base64EncodedString()]
+                    let urlPayload = ["barcode": "https://example.invalid/synthetic-ticket", "ocr": "Synthetic Web Ticket"]
+                    for (index, fields) in [imagePayload, urlPayload].enumerated() {
+                        let file = queue.appending(path: "\(index)-\(UUID().uuidString).json")
+                        try JSONSerialization.data(withJSONObject: fields).write(to: file, options: .atomic)
+                    }
+                }
+                let configuration = ModelConfiguration(url: folder.appending(path: "UITest.store"), cloudKitDatabase: .none)
+                return try ModelContainer(for: Ticket.self, configurations: configuration)
+            } catch { fatalError("Unable to create isolated share fixture: \(error)") }
+        }
         if ProcessInfo.processInfo.arguments.contains("-uitest-empty") {
             do { return try ModelContainer(for: Ticket.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true)) }
             catch { fatalError("Unable to create isolated test store: \(error)") }
@@ -96,6 +114,7 @@ struct PassoApp: App {
         let ctx = PassoApp.sharedContainer.mainContext
         // Base preview fixtures only on a fresh store.
         if !ProcessInfo.processInfo.arguments.contains("-uitest-empty"),
+           !ProcessInfo.processInfo.arguments.contains("-uitest-share-fixture"),
            (try? ctx.fetchCount(FetchDescriptor<Ticket>())) == 0 {
             for type in TicketType.allCases {
                 ctx.insert(Ticket.preview(type))

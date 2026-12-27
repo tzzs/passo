@@ -52,6 +52,7 @@
 		AF0918BF24381A52776A2CD1 /* AchievementService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85D0D9240951A3AB38D9A529 /* AchievementService.swift */; };
 		AFED2E8EB7428D5F6BE006E7 /* AchievementCenterView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9B63B66D30BD713821C199A /* AchievementCenterView.swift */; };
 		B144C5040E6BA63E1FBA3254 /* RenewalSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AA1A7239455449A246A2683 /* RenewalSheet.swift */; };
+		B5CE2EA3BE9DEA1BCB140A05 /* TicketMigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3C774AA6235FBDA439AC9D0 /* TicketMigrationTests.swift */; };
 		B8437754757FD9CFA80BB72C /* Ticket.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EB4FFFB3E5323A44702A848 /* Ticket.swift */; };
 		BB8E8003CD161D5635D2FCC3 /* GlassCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56B3637ABE30F5345353721C /* GlassCardView.swift */; };
 		BCAB63311E2C8AF9756404BF /* StoreService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCE1EC0A750A2164DE38A167 /* StoreService.swift */; };
@@ -64,6 +65,7 @@
 		D147F629DE59E5A01080DD60 /* NextTicketIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9E5021395F1F89F708B89A3 /* NextTicketIntent.swift */; };
 		D5A002BA5101A4D7409F8268 /* ProUpgradeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C1DF6A4D119802D65B15991 /* ProUpgradeSheet.swift */; };
 		DBC103AA4BC43C2C12566A0C /* TicketActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0592D160470B9276FBF22E7 /* TicketActivityAttributes.swift */; };
+		DF133A5D7D0886433F43ADF8 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 005F63129939C98035F67E02 /* Localizable.xcstrings */; };
 		E0E127DEAED7F0F6ED9C98F4 /* PassBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21CCD280CACB4267082FB60B /* PassBuilder.swift */; };
 		E21994F89A5B401CF4B92353 /* TicketParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BA6BE4619F4C8BEB0074DE6 /* TicketParserTests.swift */; };
 		EA92E11B263BB4E9A6B7625B /* PassoWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 40F4D2007CBBE417739D363E /* PassoWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -136,6 +138,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		005F63129939C98035F67E02 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		0C0EEE25F45C15570C3516D9 /* CameraService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraService.swift; sourceTree = "<group>"; };
 		0C1DF6A4D119802D65B15991 /* ProUpgradeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProUpgradeSheet.swift; sourceTree = "<group>"; };
 		0EA0887C01B87EB0EF76CA62 /* ScanView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScanView.swift; sourceTree = "<group>"; };
@@ -188,6 +191,7 @@
 		A99FDADA0E6F70BD0BCC7DDB /* LiveActivityService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivityService.swift; sourceTree = "<group>"; };
 		A9E5021395F1F89F708B89A3 /* NextTicketIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NextTicketIntent.swift; sourceTree = "<group>"; };
 		AE0E16382929ECB8BF76D636 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		BBF4A4FAD0C74E7349BCCF39 /* Version.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Version.xcconfig; sourceTree = "<group>"; };
 		BC31A0AF89652D52290CBDC1 /* PassoWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = PassoWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		C40D0BBFE1FBA5D4F792822E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		C536FDC78C8D1D8B55083031 /* Passo.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Passo.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -203,6 +207,7 @@
 		EAC63ABB292ACF839C7C55C1 /* TicketParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TicketParser.swift; sourceTree = "<group>"; };
 		EE169E8AD9AAFB1F47FADF29 /* TicketModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TicketModelTests.swift; sourceTree = "<group>"; };
 		F056606A6ADCE2DECE67CFD1 /* TicketCardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TicketCardView.swift; sourceTree = "<group>"; };
+		F3C774AA6235FBDA439AC9D0 /* TicketMigrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TicketMigrationTests.swift; sourceTree = "<group>"; };
 		FCE1EC0A750A2164DE38A167 /* StoreService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreService.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -229,10 +234,19 @@
 			isa = PBXGroup;
 			children = (
 				C40D0BBFE1FBA5D4F792822E /* Info.plist */,
+				005F63129939C98035F67E02 /* Localizable.xcstrings */,
 				4F3EE53288228D726ED912E9 /* PassoShareExtension.entitlements */,
 				161D2CD54A35C6FA4BDD7D4B /* ShareViewController.swift */,
 			);
 			path = PassoShareExtension;
+			sourceTree = "<group>";
+		};
+		2EC3AA1E2B35185F7A4198D0 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				BBF4A4FAD0C74E7349BCCF39 /* Version.xcconfig */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 		301D739E8F31B59796D45D55 /* Passo */ = {
@@ -366,6 +380,7 @@
 				954D8C922DB7D11CFEC22FF6 /* ImportQuotaTests.swift */,
 				A6650C39ED4A591466089266 /* PassBuilderTests.swift */,
 				1486DDA3E782C19C99ABB156 /* ShareImportQueueTests.swift */,
+				F3C774AA6235FBDA439AC9D0 /* TicketMigrationTests.swift */,
 				EE169E8AD9AAFB1F47FADF29 /* TicketModelTests.swift */,
 				5BA6BE4619F4C8BEB0074DE6 /* TicketParserTests.swift */,
 			);
@@ -375,6 +390,7 @@
 		E04ACFAE03756E7A22129A7D = {
 			isa = PBXGroup;
 			children = (
+				2EC3AA1E2B35185F7A4198D0 /* Config */,
 				301D739E8F31B59796D45D55 /* Passo */,
 				0F94FF738C34C02755004D4F /* PassoShareExtension */,
 				D3E35CA4EA9F007ACDDDFB94 /* PassoTests */,
@@ -503,6 +519,7 @@
 			buildConfigurationList = F02EC464140FB64F1E2369A6 /* Build configuration list for PBXNativeTarget "PassoShareExtension" */;
 			buildPhases = (
 				CC7E6DF39671EBB7397A817C /* Sources */,
+				2A81748C8F1D1E96F4B3086D /* Resources */,
 			);
 			buildRules = (
 			);
@@ -609,6 +626,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		2A81748C8F1D1E96F4B3086D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DF133A5D7D0886433F43ADF8 /* Localizable.xcstrings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -622,6 +647,7 @@
 				33344080FC2090B0E75E3012 /* ImportQuotaTests.swift in Sources */,
 				2367D51AFA90F491EBD95588 /* PassBuilderTests.swift in Sources */,
 				8CA991E9CB38274825DEFDD3 /* ShareImportQueueTests.swift in Sources */,
+				B5CE2EA3BE9DEA1BCB140A05 /* TicketMigrationTests.swift in Sources */,
 				40E858CA92E0767DDF7D29F3 /* TicketModelTests.swift in Sources */,
 				E21994F89A5B401CF4B92353 /* TicketParserTests.swift in Sources */,
 			);
@@ -858,6 +884,7 @@
 		};
 		95B5F2ED6B7D78F8038522B4 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = BBF4A4FAD0C74E7349BCCF39 /* Version.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -966,6 +993,7 @@
 		};
 		AC0E4D76FE4B48AFEED39D14 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = BBF4A4FAD0C74E7349BCCF39 /* Version.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
