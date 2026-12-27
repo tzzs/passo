@@ -74,5 +74,56 @@ final class TicketParserTests: XCTestCase {
         XCTAssertEqual(ticket.ticketType, .movie)
         XCTAssertEqual(ticket.eventTime, "19:45")
         XCTAssertEqual(ticket.eventDate.map { Calendar.current.component(.hour, from: $0) }, 19)
+        XCTAssertTrue(ticket.seatInfo.isEmpty, "Image does not contain a seat")
+        XCTAssertTrue(ticket.extraField2Value.isEmpty)
+    }
+
+    func testStockPhotosFixtureDoesNotInventSeatFromTicketAndDate() {
+        let ticket = TicketParser.parse(
+            barcodeValue: "PAS-PHOTOS-SHARE-QA",
+            ocrText: "Synthetic Photos ticket\nIMAX ticket\n2099-06-12 19:45"
+        )
+        XCTAssertEqual(ticket.title, "Synthetic Photos ticket")
+        XCTAssertEqual(ticket.ticketType, .movie)
+        XCTAssertEqual(ticket.barcodeValue, "PAS-PHOTOS-SHARE-QA")
+        XCTAssertEqual(ticket.eventTime, "19:45")
+        XCTAssertEqual(ticket.eventDate.map { Calendar.current.component(.year, from: $0) }, 2099)
+        XCTAssertEqual(ticket.eventDate.map { Calendar.current.component(.hour, from: $0) }, 19)
+        XCTAssertTrue(ticket.seatInfo.isEmpty)
+        XCTAssertTrue(ticket.extraField2Value.isEmpty)
+    }
+
+    func testExplicitChineseEnglishAndStandaloneSeatFormats() {
+        let examples: [(TicketType, String, String)] = [
+            (.movie, "电影票\nIMAX 4\nF排7座", "F排7座"),
+            (.movie, "电影票\n座位：A12", "A12"),
+            (.movie, "IMAX ticket\nSeat B 14", "B 14"),
+            (.movie, "IMAX ticket\nRow F Seat 7", "Row F Seat 7"),
+            (.movie, "IMAX ticket\nA12", "A12"),
+            (.concert, "演唱会\n12排 18号", "12排 18号"),
+            (.concert, "Concert ticket\nSeat 21", "21")
+        ]
+        for (type, text, expected) in examples {
+            let ticket = TicketParser.parse(barcodeValue: "", ocrText: text)
+            XCTAssertEqual(ticket.ticketType, type)
+            XCTAssertEqual(ticket.seatInfo, expected, text)
+            XCTAssertEqual(ticket.extraField2Value, expected, text)
+        }
+    }
+
+    func testDatesHallNumbersTrainCodesAndEmbeddedWordsAreNotSeats() {
+        for text in ["IMAX 4\n2027-01-06", "Cinema ticket 2099-06-12 IMAX", "IMAX ticket\nOrder ABC1234", "IMAX\nT\n2099", "IMAX ticket\nSeat 2099-06-12"] {
+            let ticket = TicketParser.parse(barcodeValue: "", ocrText: text)
+            XCTAssertTrue(ticket.seatInfo.isEmpty, text)
+            XCTAssertTrue(ticket.extraField2Value.isEmpty, text)
+        }
+        let train = TicketParser.parse(barcodeValue: "", ocrText: "高铁 G1234\n2027-06-12\n订单 12345A9")
+        XCTAssertTrue(train.seatInfo.isEmpty)
+        XCTAssertTrue(train.extraField2Value.isEmpty)
+        let assigned = TicketParser.parse(barcodeValue: "", ocrText: "G1234 高铁\n08车\n座位：18A")
+        XCTAssertEqual(assigned.seatInfo, "08车 · 18A")
+        XCTAssertEqual(assigned.extraField1Value, "08")
+        XCTAssertEqual(assigned.extraField2Value, "18A")
+        XCTAssertEqual(TicketParser.recognizedSeat(from: "高铁\n18A座", type: .train), "18A")
     }
 }

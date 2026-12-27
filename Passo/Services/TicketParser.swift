@@ -193,21 +193,24 @@ enum TicketParser {
             ticket.routeDuration    = route.duration
             ticket.arrivalTime      = route.arrival
             ticket.extraField1Label = "车厢"
-            ticket.extraField1Value = extractPattern(#"(\d+)车"#, in: text) ?? ""
+            ticket.extraField1Value = trainCar(from: text) ?? ""
             ticket.extraField2Label = "座位"
-            ticket.extraField2Value = extractPattern(#"(\d+[A-F])"#, in: text) ?? ""
+            ticket.extraField2Value = recognizedSeat(from: text, type: .train) ?? ""
 
         case .movie:
             ticket.extraField1Label = "影厅"
-            ticket.extraField1Value = extractPattern(#"(IMAX\s*\d+|[\d]+厅|[A-Z]厅)"#, in: text) ?? ""
+            ticket.extraField1Value = firstLineMatch([
+                #"(?<![A-Za-z0-9])(IMAX[ \t]*\d{1,3})(?![A-Za-z0-9-])"#,
+                #"(?<![A-Za-z0-9])(\d{1,3}厅|[A-Z]厅)(?![A-Za-z0-9])"#
+            ], in: text) ?? ""
             ticket.extraField2Label = "座位"
-            ticket.extraField2Value = extractPattern(#"([A-Z]\s*排?\s*[\d]+\s*座?)"#, in: text) ?? ""
+            ticket.extraField2Value = ticket.seatInfo
 
         case .concert:
             ticket.extraField1Label = "区域"
             ticket.extraField1Value = extractPattern(#"([A-Z]区|内场|看台\s*\d*)"#, in: text) ?? ""
             ticket.extraField2Label = "座位"
-            ticket.extraField2Value = extractPattern(#"(\d+排\s*\d+号)"#, in: text) ?? ""
+            ticket.extraField2Value = ticket.seatInfo
 
         case .member:
             ticket.memberLevel  = extractPattern(#"(★?\s*(?:Gold|Silver|Diamond|金|银|钻石)[卡级]?)"#, in: text) ?? ""
@@ -307,14 +310,56 @@ enum TicketParser {
     private static func extractSeatInfo(from text: String, type: TicketType) -> String {
         switch type {
         case .train:
-            let car  = extractPattern(#"(\d+车)"#, in: text) ?? ""
-            let seat = extractPattern(#"(\d+[A-F]座?)"#, in: text) ?? ""
+            let car = trainCar(from: text).map { "\($0)车" } ?? ""
+            let seat = recognizedSeat(from: text, type: .train) ?? ""
             return [car, seat].filter { !$0.isEmpty }.joined(separator: " · ")
         case .movie, .concert:
-            return extractPattern(#"([A-Z]\s*排?\s*\d+\s*[号座]?)"#, in: text) ?? ""
+            return recognizedSeat(from: text, type: type) ?? ""
         default:
             return ""
         }
+    }
+
+    /// Seat evidence is always line-local and token-bounded. Never treat a
+    /// word ending in a letter plus a date/year on the next line as a seat.
+    /// The same recognition result drives both the overview and detail field.
+    static func recognizedSeat(from text: String, type: TicketType) -> String? {
+        if type == .train {
+            return firstLineMatch([
+                #"(?<![A-Za-z0-9])(?:Seats?(?![A-Za-z])|座位号?|座席)[ \t]*[:：#]?[ \t]*(\d{1,3}[A-F])(?:[ \t]*座)?(?![A-Za-z0-9])"#,
+                #"(?<![A-Za-z0-9])(\d{1,3}[A-F])[ \t]*座(?![A-Za-z0-9])"#,
+                #"^[ \t]*(\d{1,3}[A-F])[ \t]*$"#
+            ], in: text)
+        }
+        // Generic is used only for the model's evidence policy; parser does
+        // not populate a seat for a generic ticket on its own.
+        guard type == .movie || type == .concert || type == .generic else { return nil }
+        return firstLineMatch([
+            #"(?<![A-Za-z0-9])((?:[A-Z]{1,2}|\d{1,3})[ \t]*排[ \t]*\d{1,3}(?:[ \t]*[号座])?)(?![A-Za-z0-9-])"#,
+            #"(?<![A-Za-z0-9])(Row[ \t]+(?:[A-Z]{1,2}|\d{1,3})[ \t]*[,·-]?[ \t]*Seat[ \t]+\d{1,3}[A-Z]?)(?![A-Za-z0-9-])"#,
+            #"(?<![A-Za-z0-9])(?:Seats?(?![A-Za-z])|座位|座席|座号)[ \t]*[:：#]?[ \t]*((?:[A-Z]{1,2}[ \t]*\d{1,3}|\d{1,3}[A-Z]?))(?![A-Za-z0-9-])"#,
+            #"(?<![A-Za-z0-9])([A-Z][ \t]*\d{1,3}[ \t]*[座号])(?![A-Za-z0-9])"#,
+            #"^[ \t]*([A-Z][ \t]*\d{1,3})[ \t]*$"#
+        ], in: text)
+    }
+
+    private static func trainCar(from text: String) -> String? {
+        firstLineMatch([
+            #"(?<![A-Za-z0-9])(\d{1,2})[ \t]*车(?:厢)?(?![A-Za-z0-9])"#,
+            #"(?<![A-Za-z0-9])(?:Car(?![A-Za-z])|车厢)[ \t]*[:：#]?[ \t]*(\d{1,2})(?![A-Za-z0-9])"#
+        ], in: text)
+    }
+
+    private static func firstLineMatch(_ patterns: [String], in text: String) -> String? {
+        let lines = text.components(separatedBy: .newlines)
+        // Prefer explicit labeled evidence before falling back to a standalone
+        // seat token, regardless of OCR line order.
+        for pattern in patterns {
+            for line in lines {
+                if let value = extractPattern(pattern, in: line) { return value }
+            }
+        }
+        return nil
     }
 
     private static func extractTrainRoute(from text: String) -> (origin: String, destination: String, duration: String, arrival: String) {

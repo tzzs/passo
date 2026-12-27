@@ -148,8 +148,13 @@ enum LocalTicketIntelligence {
         // image-only guesses. Preserve recognized values even on disagreement.
         if ticket.seatInfo.isEmpty, let seat = clean(suggestion.seatInfo, limit: 60),
            supported(seat, in: text) {
-            ticket.seatInfo = seat
-            changed = true
+            let detectedType = ticket.ticketType == .generic ? TicketType(rawValue: suggestion.ticketTypeRaw ?? "") ?? .generic : ticket.ticketType
+            if let sourceSeat = TicketParser.recognizedSeat(from: text, type: detectedType),
+               let proposedSeat = TicketParser.recognizedSeat(from: seat, type: detectedType),
+               normalized(sourceSeat) == normalized(proposedSeat) {
+                ticket.seatInfo = seat
+                changed = true
+            }
         }
         // The parser or user-selected import type wins. Require a literal
         // type evidence quote with a compatible cue in text-based suggestions.

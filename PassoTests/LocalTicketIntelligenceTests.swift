@@ -127,4 +127,12 @@ final class LocalTicketIntelligenceTests: XCTestCase {
         let result = await LocalTicketIntelligence.boundedResult(timeout: .seconds(1)) { expected }
         XCTAssertEqual(result, expected)
     }
+
+    func testModelCannotReintroduceCrossLinePhantomSeat() {
+        let ticket = Ticket(ticketType: .movie)
+        let evidence = LocalTicketEvidence(ocrText: "Synthetic Photos ticket\nIMAX ticket\n2099-06-12 19:45", imageData: nil)
+        let suggestion = TicketFieldSuggestion(seatInfo: "t 2099")
+        XCTAssertFalse(LocalTicketIntelligence.apply(suggestion, to: ticket, evidence: evidence))
+        XCTAssertTrue(ticket.seatInfo.isEmpty)
+    }
 }

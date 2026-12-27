@@ -710,6 +710,10 @@ final class PassoUITests: XCTestCase {
             app.scrollViews.firstMatch.swipeUp()
         }
         XCTAssertEqual(barcode.value as? String, "PAS-PHOTOS-SHARE-QA")
+        let seat = app.textFields["座位"].firstMatch
+        XCTAssertTrue(seat.exists)
+        let seatValue = seat.value as? String ?? ""
+        XCTAssertTrue(seatValue.isEmpty || seatValue == seat.placeholderValue, "No seat was printed, got: \(seatValue)")
         snap("photos_share_recognized_confirmation")
         app.terminate()
         app.launch()
