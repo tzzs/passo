@@ -278,4 +278,30 @@ final class TicketModelTests: XCTestCase {
         XCTAssertNil(Ticket(venue: "Other", eventDate: date, barcodeValue: "TEST-1").duplicate(in: tickets))
         XCTAssertNil(Ticket(venue: "Synthetic venue", eventDate: date).duplicate(in: tickets))
     }
+
+    func testRecognitionExpiryFollowsNewDateAndTypeButPreservesCustomExpiry() throws {
+        let date = Date(timeIntervalSince1970: 4_100_000_000)
+        let generic = Ticket()
+        generic.expiresAt = Ticket.defaultExpiry(for: .generic, eventDate: nil, now: generic.importedAt)
+        generic.ticketType = .movie
+        generic.eventDate = date
+        generic.reconcileRecognitionExpiry(previousType: .generic, previousDate: nil)
+        XCTAssertEqual(generic.expiresAt, date.addingTimeInterval(3600))
+
+        let member = Ticket()
+        member.expiresAt = Ticket.defaultExpiry(for: .generic, eventDate: nil, now: member.importedAt)
+        member.ticketType = .member
+        member.reconcileRecognitionExpiry(previousType: .generic, previousDate: nil)
+        XCTAssertNil(member.expiresAt)
+
+        let custom = Ticket(ticketType: .generic, eventDate: date, expiresAt: date.addingTimeInterval(900))
+        custom.ticketType = .train
+        custom.reconcileRecognitionExpiry(previousType: .generic, previousDate: date)
+        XCTAssertEqual(custom.expiresAt, date.addingTimeInterval(900))
+
+        let explicitNone = Ticket(ticketType: .generic, eventDate: date)
+        explicitNone.ticketType = .movie
+        explicitNone.reconcileRecognitionExpiry(previousType: .generic, previousDate: date)
+        XCTAssertNil(explicitNone.expiresAt)
+    }
 }

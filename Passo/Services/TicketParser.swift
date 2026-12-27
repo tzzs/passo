@@ -36,7 +36,7 @@ enum TicketParser {
         extractFields(from: ocrText, into: &ticket, type: type)
         // F5: fill expiresAt using default rules so views display it correctly from the start
         if ticket.expiresAt == nil {
-            ticket.expiresAt = Ticket.defaultExpiry(for: type, eventDate: ticket.eventDate)
+            ticket.expiresAt = Ticket.defaultExpiry(for: type, eventDate: ticket.eventDate, now: ticket.importedAt)
         }
         return ticket
     }

@@ -193,10 +193,9 @@ struct RecognitionConfirmView: View {
         guard !Task.isCancelled, isRefining else { return }
         if let result {
             let originalType = ticket.ticketType
+            let originalDate = ticket.eventDate
             refinementChangedFields = LocalTicketIntelligence.apply(result, to: ticket, evidence: evidence, allowImageOnlySuggestions: true)
-            if originalType == .generic && ticket.ticketType == .member && ticket.eventDate == nil {
-                ticket.expiresAt = nil // the generic parser's fallback expiry is not appropriate for a loyalty card
-            }
+            ticket.reconcileRecognitionExpiry(previousType: originalType, previousDate: originalDate)
             initialTiming = Timing(date: ticket.eventDate, type: ticket.ticketType, expiry: ticket.expiresAt)
         }
         refinementTask = nil

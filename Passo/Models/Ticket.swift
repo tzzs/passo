@@ -385,10 +385,10 @@ extension Ticket {
     }
 
     // Default expiry rules per ticket type (spec §4.4)
-    static func defaultExpiry(for type: TicketType, eventDate: Date?) -> Date? {
+    static func defaultExpiry(for type: TicketType, eventDate: Date?, now: Date = Date()) -> Date? {
         if type == .member { return nil }
         guard let base = eventDate else {
-            return Calendar.current.date(byAdding: .day, value: 7, to: Date())
+            return Calendar.current.date(byAdding: .day, value: 7, to: now)
         }
         switch type {
         case .movie:   return Calendar.current.date(byAdding: .hour, value: 1, to: base)
@@ -398,6 +398,24 @@ extension Ticket {
         case .member:  return nil
         case .generic: return Calendar.current.date(byAdding: .day, value: 7, to: base)
         }
+    }
+
+    /// Fresh recognition may correct a previously missing day or generic type.
+    /// Only recompute a parser-derived validity window, never a custom expiry.
+    func reconcileRecognitionExpiry(previousType: TicketType, previousDate: Date?) {
+        guard previousType != ticketType || previousDate != eventDate else { return }
+        let previousDefault = Self.defaultExpiry(for: previousType, eventDate: previousDate, now: importedAt)
+        let wasDerived: Bool
+        switch (expiresAt, previousDefault) {
+        case (nil, nil): wasDerived = true
+        case (.some(let actual), .some(let expected)):
+            // New parser drafts anchor date-less expiry to importedAt, so
+            // matching the original default is deterministic down to the instant.
+            wasDerived = actual == expected
+        default: wasDerived = false
+        }
+        guard wasDerived else { return }
+        expiresAt = Self.defaultExpiry(for: ticketType, eventDate: eventDate, now: importedAt)
     }
 
     // MARK: Preview fixtures (one per ticket type)
