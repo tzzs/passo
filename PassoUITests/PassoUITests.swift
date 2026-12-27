@@ -21,6 +21,27 @@ final class PassoUITests: XCTestCase {
         add(att)
     }
 
+    func testAchievementCenterAndLiveUnlock() throws {
+        // A fresh in-memory ticket store and ledger; no real app data is touched.
+        app.terminate()
+        app.launchArguments = ["-uitest", "-uitest-empty", "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+        let menu = app.buttons["importMenu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        menu.tap()
+        app.buttons["手动新建"].tap()
+        let save = app.buttons["仅保存到票夹"]
+        XCTAssertTrue(save.waitForExistence(timeout: 3))
+        save.tap()
+        let banner = app.buttons["achievementUnlockBanner"]
+        XCTAssertTrue(banner.waitForExistence(timeout: 4), "First manual ticket should unlock a live achievement")
+        banner.tap()
+        XCTAssertTrue(app.staticTexts["achievementLevel"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["起步"].exists)
+        XCTAssertTrue(app.staticTexts["初次收藏"].exists)
+        XCTAssertFalse(banner.exists, "A displayed banner should not repeat")
+    }
+
     /// 卡包 tab — membership card grid.
     func testCardsTab() throws {
         app.tabBars.buttons["卡包"].tap()

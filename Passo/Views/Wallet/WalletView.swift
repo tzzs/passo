@@ -764,7 +764,9 @@ struct WalletView: View {
                 modelContext.delete(ticket)
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
             }
-            try? modelContext.save()
+            if (try? modelContext.save()) != nil, direction == .right {
+                AchievementService.shared.record([.ticketUsed], ticket: ticket)
+            }
         }
     }
 

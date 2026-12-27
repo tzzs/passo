@@ -94,24 +94,18 @@ final class ShareViewController: UIViewController {
         let barcodeValue = barcode?.payloadStringValue ?? ""
         let barcodeFormat = barcodeFormatString(for: barcode?.symbology)
         // Keep line breaks: TicketParser.extractTitle() relies on per-line splitting.
-        let ocrText = (ocrReq.results as? [VNRecognizedTextObservation] ?? [])
+        let ocrText = (ocrReq.results ?? [])
             .compactMap { $0.topCandidates(1).first?.string }
             .joined(separator: "\n")
 
-        // Save thumbnail to App Group container so main app can read it
+        // Keep image and recognition data in a single atomic queue item.
         let thumbData = image.preparingThumbnail(of: CGSize(width: 400, height: 400))?.jpegData(compressionQuality: 0.75)
-        if let thumbData,
-           let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) {
-            let thumbURL = container.appendingPathComponent("pending_thumb.jpg")
-            try? thumbData.write(to: thumbURL)
-        }
-
-        handOff(barcodeValue: barcodeValue, barcodeFormat: barcodeFormat, ocrText: ocrText)
+        handOff(barcodeValue: barcodeValue, barcodeFormat: barcodeFormat, ocrText: ocrText, thumbnailData: thumbData)
     }
 
     // MARK: - Hand-Off
 
-    private func handOff(barcodeValue: String, barcodeFormat: String, ocrText: String) {
+    private func handOff(barcodeValue: String, barcodeFormat: String, ocrText: String, thumbnailData: Data? = nil) {
         guard !barcodeValue.isEmpty || ocrText.count > 10 else {
             cancel(message: "未识别到票据信息")
             return
@@ -125,19 +119,35 @@ final class ShareViewController: UIViewController {
             return
         }
 
-        let payload: [String: String] = ["barcode": barcodeValue, "format": barcodeFormat, "ocr": ocrText]
-        let payloadURL = container.appendingPathComponent("pending_import.json")
+        var payload: [String: String] = ["barcode": barcodeValue, "format": barcodeFormat, "ocr": ocrText]
+        if let thumbnailData { payload["thumbnail"] = thumbnailData.base64EncodedString() }
+        let queue = container.appendingPathComponent("pending_imports", isDirectory: true)
+        let payloadURL = queue.appendingPathComponent("\(Int64(Date().timeIntervalSince1970 * 1000))-\(UUID().uuidString).json")
         do {
+            try FileManager.default.createDirectory(at: queue, withIntermediateDirectories: true)
             let data = try JSONSerialization.data(withJSONObject: payload)
-            try data.write(to: payloadURL)
+            try data.write(to: payloadURL, options: .atomic)
         } catch {
             cancel(message: "保存导入数据失败：\(error.localizedDescription)")
             return
         }
 
-        // Open main app via custom URL scheme
-        _ = extensionContext?.open(passoURL, completionHandler: nil)
-        extensionContext?.completeRequest(returningItems: [], completionHandler: nil)
+        // A share extension may not be allowed to open its host app by iOS.
+        // The queued payload remains available when Passo is opened manually.
+        extensionContext?.open(passoURL) { [weak self] opened in
+            Task { @MainActor in
+                guard let self else { return }
+                if opened {
+                    self.extensionContext?.completeRequest(returningItems: [], completionHandler: nil)
+                } else {
+                    let alert = UIAlertController(title: "已保存待导入票据", message: "请打开 Passo 查看并确认票据信息。", preferredStyle: .alert)
+                    alert.addAction(UIAlertAction(title: "完成", style: .default) { [weak self] _ in
+                        self?.extensionContext?.completeRequest(returningItems: [], completionHandler: nil)
+                    })
+                    self.present(alert, animated: true)
+                }
+            }
+        }
     }
 
     private func cancel(message: String) {

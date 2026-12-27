@@ -302,6 +302,7 @@ extension Ticket {
 
     // Default expiry rules per ticket type (spec §4.4)
     static func defaultExpiry(for type: TicketType, eventDate: Date?) -> Date? {
+        if type == .member { return nil }
         guard let base = eventDate else {
             return Calendar.current.date(byAdding: .day, value: 7, to: Date())
         }

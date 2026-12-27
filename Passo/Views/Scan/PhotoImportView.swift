@@ -188,15 +188,9 @@ struct PhotoImportView: View {
             return
         }
 
-        let ticket = TicketParser.parse(barcodeValue: analysis.barcodeValue, ocrText: analysis.ocrText)
+        let ticket = TicketParser.parse(barcodeValue: analysis.barcodeValue, ocrText: analysis.ocrText, preferredType: preferredType)
         ticket.barcodeFormat = analysis.barcodeFormat
         ticket.sourceApp = "相册导入"
-
-        // Card-wallet imports: fall back to the preferred type only when the
-        // parser couldn't recognize a specific type (still .generic).
-        if let pref = preferredType, ticket.ticketType == .generic {
-            ticket.ticketType = pref
-        }
 
         // Capture thumbnail from selected image
         ticket.thumbnailData = await thumbnailData(from: uiImage)

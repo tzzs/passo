@@ -88,14 +88,9 @@ struct ScanView: View {
         }
         .onChange(of: camera.detectedBarcode) { _, result in
             guard let result, detectedTicket == nil else { return }
-            let ticket = TicketParser.parse(barcodeValue: result.value, ocrText: camera.latestOCRText)
+            let ticket = TicketParser.parse(barcodeValue: result.value, ocrText: camera.latestOCRText, preferredType: preferredType)
             ticket.barcodeFormat = result.format
             ticket.sourceApp = "相机扫描"
-            // Card-wallet scans: fall back to the preferred type only when the
-            // parser couldn't recognize a specific type (still .generic).
-            if let pref = preferredType, ticket.ticketType == .generic {
-                ticket.ticketType = pref
-            }
             withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
                 detectedTicket = ticket
             }

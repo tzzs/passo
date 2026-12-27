@@ -15,6 +15,7 @@ struct CardWalletView: View {
 
     let onScanTapped:  () -> Void
     let onPhotoTapped: () -> Void
+    let onManualTapped: () -> Void
 
     @State private var selectedTicket: Ticket?
     /// The card currently expanded to show its barcode (nil = all collapsed).
@@ -247,6 +248,7 @@ struct CardWalletView: View {
             Menu {
                 Button { onPhotoTapped() } label: { Label("从相册导入", systemImage: "photo.on.rectangle") }
                 Button { onScanTapped() }  label: { Label("扫描条码",   systemImage: "viewfinder") }
+                Button { onManualTapped() } label: { Label("手动新建", systemImage: "square.and.pencil") }
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 17, weight: .semibold))
@@ -258,6 +260,7 @@ struct CardWalletView: View {
                             .overlay(Circle().strokeBorder(Color.white.opacity(isDark ? 0.15 : 0.4), lineWidth: 1))
                     )
             }
+            .accessibilityIdentifier("cardImportMenu")
         }
         .padding(.horizontal, AppSpacing.md)
         .padding(.top, 8)
@@ -331,6 +334,6 @@ struct CardWalletView: View {
         card.title = name
         container.mainContext.insert(card)
     }
-    return CardWalletView(onScanTapped: {}, onPhotoTapped: {})
+    return CardWalletView(onScanTapped: {}, onPhotoTapped: {}, onManualTapped: {})
         .modelContainer(container)
 }

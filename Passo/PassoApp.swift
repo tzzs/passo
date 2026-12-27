@@ -23,6 +23,12 @@ struct PassoApp: App {
     /// launch — SwiftData cannot hot-swap a container's CloudKit backing at runtime,
     /// which is why Settings shows a "takes effect after restart" note.
     static func makeContainer() -> ModelContainer {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-uitest-empty") {
+            do { return try ModelContainer(for: Ticket.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true)) }
+            catch { fatalError("Unable to create isolated test store: \(error)") }
+        }
+        #endif
         // Read straight from UserDefaults — @AppStorage isn't reachable from this
         // static context. Mirror the @AppStorage defaults: sync on, Pro off.
         let syncEnabled = UserDefaults.standard.object(forKey: "iCloudSyncEnabled") as? Bool ?? true
@@ -72,6 +78,9 @@ struct PassoApp: App {
                     #if DEBUG
                     seedPreviewDataIfNeeded()
                     #endif
+                    if let tickets = try? PassoApp.sharedContainer.mainContext.fetch(FetchDescriptor<Ticket>()) {
+                        AchievementService.shared.recover(tickets: tickets)
+                    }
                 }
                 .onOpenURL { url in
                     // passo://import — triggered by Share Extension hand-off
@@ -86,7 +95,8 @@ struct PassoApp: App {
     private func seedPreviewDataIfNeeded() {
         let ctx = PassoApp.sharedContainer.mainContext
         // Base preview fixtures only on a fresh store.
-        if (try? ctx.fetchCount(FetchDescriptor<Ticket>())) == 0 {
+        if !ProcessInfo.processInfo.arguments.contains("-uitest-empty"),
+           (try? ctx.fetchCount(FetchDescriptor<Ticket>())) == 0 {
             for type in TicketType.allCases {
                 ctx.insert(Ticket.preview(type))
             }

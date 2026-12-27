@@ -3,6 +3,15 @@ import XCTest
 
 /// TicketParser classification + field extraction (P1-1).
 final class TicketParserTests: XCTestCase {
+    func testUnrecognizedImportFromCardWalletDoesNotExpireInSevenDays() {
+        let card = TicketParser.parse(barcodeValue: "synthetic-123", ocrText: "", preferredType: .member)
+        XCTAssertEqual(card.ticketType, .member)
+        XCTAssertNil(card.expiresAt)
+        let ticket = TicketParser.parse(barcodeValue: "synthetic-123", ocrText: "")
+        XCTAssertEqual(ticket.ticketType, .generic)
+        XCTAssertNotNil(ticket.expiresAt)
+    }
+
 
     func testClassifyByKeyword() {
         XCTAssertEqual(TicketParser.parse(barcodeValue: "", ocrText: "IMAX 影厅 场次").ticketType, .movie)

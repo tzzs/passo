@@ -28,9 +28,13 @@ enum AppTab: Int, CaseIterable {
 // MARK: - Content View
 
 struct ContentView: View {
+    @ObservedObject private var achievements = AchievementService.shared
+    @State private var showAchievements = false
     @State private var selectedTab:      AppTab = .tickets
     @State private var showScanSheet     = false  // ScanView fullScreenCover
     @State private var showPhotoImport   = false  // PhotoImportView sheet
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var activeSharePayload: ShareImportService.Payload?
     @State private var shareImportTicket: Ticket?
     @State private var manualTicket: Ticket?
     // Carries the import source's preferred type into the confirm step:
@@ -59,33 +63,44 @@ struct ContentView: View {
 
             CardWalletView(
                 onScanTapped:  { importPreferredType = .member; showScanSheet = true },
-                onPhotoTapped: { importPreferredType = .member; showPhotoImport = true }
+                onPhotoTapped: { importPreferredType = .member; showPhotoImport = true },
+                onManualTapped: { manualTicket = Ticket(ticketType: .member) }
             )
             .tabItem { Label(AppTab.cards.title, systemImage: AppTab.cards.icon) }
             .tag(AppTab.cards)
 
-            SettingsView()
+            SettingsView(showAchievements: $showAchievements)
                 .tabItem { Label(AppTab.settings.title, systemImage: AppTab.settings.icon) }
                 .tag(AppTab.settings)
         }
-        .fullScreenCover(isPresented: $showScanSheet) {
+        .overlay(alignment: .top) {
+            if let banner = achievements.banner {
+                AchievementUnlockBanner(banner: banner) {
+                    achievements.dismissBanner()
+                    selectedTab = .settings
+                    showAchievements = true
+                }
+                .padding(.top, AppSpacing.sm)
+            }
+        }
+        .fullScreenCover(isPresented: $showScanSheet, onDismiss: handleShareImport) {
             ScanView(preferredType: importPreferredType)
         }
-        .sheet(isPresented: $showPhotoImport) {
+        .sheet(isPresented: $showPhotoImport, onDismiss: handleShareImport) {
             PhotoImportView(preferredType: importPreferredType)
         }
         // Share-extension import path — ticket arrives via passo:// URL or NSNotification
-        .sheet(item: $shareImportTicket) { ticket in
+        .sheet(item: $shareImportTicket, onDismiss: finishShareImport) { ticket in
             RecognitionConfirmView(ticket: ticket)
         }
         // Manual create — empty ticket from the + menu's "手动新建"
-        .sheet(item: $manualTicket) { ticket in
+        .sheet(item: $manualTicket, onDismiss: handleShareImport) { ticket in
             RecognitionConfirmView(ticket: ticket)
         }
         .onReceive(NotificationCenter.default.publisher(for: .passoShareImport)) { _ in
             handleShareImport()
         }
-        .fullScreenCover(isPresented: $showOnboarding) {
+        .fullScreenCover(isPresented: $showOnboarding, onDismiss: handleShareImport) {
             OnboardingView { hasSeenOnboarding = true; showOnboarding = false }
         }
         .onAppear {
@@ -97,6 +112,9 @@ struct ContentView: View {
             // Handle import if app was cold-launched via passo:// URL scheme
             handleShareImport()
             pushTicketsToWatch()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { handleShareImport() }
         }
         .onChange(of: allTickets) { _, _ in
             pushTicketsToWatch()
@@ -114,12 +132,20 @@ struct ContentView: View {
     }
 
     private func handleShareImport() {
-        guard let payload = ShareImportService.consumePendingPayload() else { return }
+        guard activeSharePayload == nil, !showScanSheet, !showPhotoImport, !showOnboarding, manualTicket == nil,
+              let payload = ShareImportService.nextPendingPayload() else { return }
+        activeSharePayload = payload
         let ticket = TicketParser.parse(barcodeValue: payload.barcodeValue, ocrText: payload.ocrText)
         ticket.barcodeFormat = payload.barcodeFormat
         ticket.thumbnailData = payload.thumbnailData
         ticket.sourceApp = "共享扩展"
         shareImportTicket = ticket
+    }
+
+    private func finishShareImport() {
+        if let activeSharePayload { ShareImportService.acknowledge(activeSharePayload) }
+        activeSharePayload = nil
+        handleShareImport()
     }
 }
 

@@ -21,9 +21,10 @@ enum TicketParser {
 
     // MARK: - Main Entry Point
 
-    static func parse(barcodeValue: String, ocrText: String) -> Ticket {
+    static func parse(barcodeValue: String, ocrText: String, preferredType: TicketType? = nil) -> Ticket {
         let combined = "\(barcodeValue) \(ocrText)"
-        let type = classifyType(from: combined)
+        let detectedType = classifyType(from: combined)
+        let type = detectedType == .generic ? (preferredType ?? detectedType) : detectedType
 
         var ticket = Ticket(
             ticketType: type,

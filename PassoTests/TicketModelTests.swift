@@ -60,6 +60,7 @@ final class TicketModelTests: XCTestCase {
         XCTAssertEqual(Ticket.defaultExpiry(for: .scenic, eventDate: base),
                        cal.date(byAdding: .hour, value: 8, to: base))
         XCTAssertNil(Ticket.defaultExpiry(for: .member, eventDate: base))
+        XCTAssertNil(Ticket.defaultExpiry(for: .member, eventDate: nil), "A long-lived card with no date does not expire after seven days")
         // No event date → 7-day fallback (non-nil).
         XCTAssertNotNil(Ticket.defaultExpiry(for: .movie, eventDate: nil))
     }

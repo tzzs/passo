@@ -658,6 +658,7 @@ struct RecognitionConfirmView: View {
     private func saveEdits() {
         do {
             try modelContext.save()
+            if ticket.isCard { AchievementService.shared.record([.cardCreated], ticket: ticket) }
         } catch {
             saveError = "保存失败：\(error.localizedDescription)"
             return
@@ -694,6 +695,10 @@ struct RecognitionConfirmView: View {
         }
         do {
             try modelContext.save()
+            var kinds: [AchievementEvent.Kind] = [.ticketImported]
+            if ticket.isCard { kinds.append(.cardCreated) }
+            if addedToWallet { kinds.append(.walletAdded) }
+            AchievementService.shared.record(kinds, ticket: ticket)
             return true
         } catch {
             saveError = "保存失败：\(error.localizedDescription)"

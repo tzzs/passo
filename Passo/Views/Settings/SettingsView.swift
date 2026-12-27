@@ -6,6 +6,12 @@ import SwiftData
 struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var tickets: [Ticket]
+    @ObservedObject private var achievements = AchievementService.shared
+    @Binding var showAchievements: Bool
+
+    init(showAchievements: Binding<Bool> = .constant(false)) {
+        _showAchievements = showAchievements
+    }
 
     @AppStorage("signingNodePreference") private var nodePreference = NodePreference.auto
     @AppStorage("isPro")              private var isPro = false
@@ -22,11 +28,13 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 subscriptionSection
+                achievementSection
                 importSection
                 signingNodeSection
                 dataSection
                 aboutSection
             }
+            .navigationDestination(isPresented: $showAchievements) { AchievementCenterView() }
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.large)
             .sheet(isPresented: $showProSheet)    { ProUpgradeSheet().environmentObject(StoreService.shared) }
@@ -59,6 +67,27 @@ struct SettingsView: View {
                 remaining: isPro ? 0 : StoreService.remainingFreeImports(isPro: false, tickets: tickets),
                 limit: StoreService.freeMonthlyImportLimit
             ) { showProSheet = true }
+        }
+    }
+
+    private var achievementSection: some View {
+        Section {
+            Button { showAchievements = true } label: {
+                HStack {
+                    Label("成就", systemImage: "seal")
+                    Spacer()
+                    VStack(alignment: .trailing) {
+                        Text("等级 \(achievements.ledger.level.number) · \(achievements.ledger.progress.filter(\.unlocked).count) / \(AchievementDefinition.all.count)")
+                        if let latest = achievements.ledger.latest {
+                            Text(LocalizedStringKey(latest.definition.name)).font(.caption)
+                        }
+                    }
+                    .foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                }
+                .foregroundStyle(.primary)
+            }
+            .accessibilityIdentifier("achievementEntry")
         }
     }
 

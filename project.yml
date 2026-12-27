@@ -26,6 +26,8 @@ targets:
     platform: iOS
     deploymentTarget: "17.0"
     dependencies:
+      - target: PassoShareExtension
+        embed: true
       - target: PassoWidget   # Embeds the WidgetKit extension into the app bundle
       - target: PassoWatch     # Embeds the watchOS companion app
         embed: true
@@ -216,6 +218,10 @@ schemes:
       targets:
         - PassoTests
         - PassoUITests
+  PassoShareExtension:
+    build:
+      targets:
+        PassoShareExtension: all
   PassoWatch:
     build:
       targets:

@@ -161,7 +161,9 @@ struct PassDetailView: View {
             if let data = pkpassData {
                 WalletPresenter(passData: data) {
                     ticket.isAddedToWallet = true
-                    try? modelContext.save()
+                    if (try? modelContext.save()) != nil {
+                        AchievementService.shared.record([.walletAdded], ticket: ticket)
+                    }
                     showWalletSheet = false
                 } onCancelled: {
                     showWalletSheet = false
@@ -216,7 +218,9 @@ struct PassDetailView: View {
     private func archiveTicket() {
         ticket.isArchived = true
         ticket.archivedAt = Date()
-        try? modelContext.save()
+        if (try? modelContext.save()) != nil {
+            AchievementService.shared.record([.ticketArchived], ticket: ticket)
+        }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         dismiss()
     }
@@ -795,7 +799,9 @@ struct PassDetailView: View {
             ticket.reminderEnabled = false
             ticket.reminderDate    = nil
         }
-        try? modelContext.save()
+        if (try? modelContext.save()) != nil, enable, ticket.reminderEnabled {
+            AchievementService.shared.record([.reminderSet], ticket: ticket)
+        }
     }
 
     /// Themed SF Symbol tile — rounded square with the ticket's accent tint.
