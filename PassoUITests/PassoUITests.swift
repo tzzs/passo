@@ -643,9 +643,12 @@ final class PassoUITests: XCTestCase {
 
         let photos = XCUIApplication(bundleIdentifier: "com.apple.mobileslideshow")
         photos.launch()
-        for label in ["Continue", "继续", "Get Started", "开始使用"] {
-            let button = photos.buttons[label]
-            if button.exists && button.isHittable { button.tap() }
+        let welcome = photos.buttons.matching(NSPredicate(format: "label == %@ OR label == %@ OR label == %@ OR label == %@", "Continue", "继续", "Get Started", "开始使用")).firstMatch
+        for _ in 0..<3 {
+            if welcome.waitForExistence(timeout: 3), welcome.isHittable {
+                welcome.tap()
+                sleep(1)
+            } else { break }
         }
         sleep(1)
         snap("photos_library")
