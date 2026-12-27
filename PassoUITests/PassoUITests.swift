@@ -39,7 +39,16 @@ final class PassoUITests: XCTestCase {
         let all = app.buttons["segment.全部"]
         XCTAssertTrue(all.waitForExistence(timeout: 3))
         XCTAssertEqual(all.label, "All")
+        let upcoming = app.descendants(matching: .any).matching(identifier: "topTicketCard").firstMatch
+        XCTAssertTrue(upcoming.waitForExistence(timeout: 3))
         all.tap()
+        XCTAssertTrue(app.textFields["ticketSearchField"].waitForExistence(timeout: 4))
+        let settled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: upcoming)
+        XCTAssertEqual(XCTWaiter.wait(for: [settled], timeout: 5), .completed)
+        XCTAssertTrue(all.isSelected)
+        XCTAssertTrue(app.staticTexts["Today"].waitForExistence(timeout: 3))
+        // Wait beyond the segment/card transition before visual evidence.
+        sleep(1)
         snap("english_timeline")
     }
 
@@ -96,7 +105,31 @@ final class PassoUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["manualRecognitionNotice"].exists,
                       "Unrecognized photo must open manual confirmation rather than discard source")
         snap("photo_manual_confirmation")
+        let scroll = app.scrollViews.firstMatch
+        let custom = app.buttons.containing(NSPredicate(format: "label CONTAINS %@", "添加自定义字段")).firstMatch
+        for _ in 0..<5 {
+            if custom.isHittable && custom.frame.maxY < app.buttons["添加到 Wallet"].frame.minY { break }
+            scroll.swipeUp()
+        }
+        snap("photo_bottom_controls")
+        if !custom.exists { print(app.debugDescription) }
+        XCTAssertTrue(custom.isHittable, "Last form control must remain reachable above sticky actions")
+        XCTAssertLessThan(custom.frame.maxY, app.buttons["添加到 Wallet"].frame.minY)
+        custom.tap()
+        XCTAssertTrue(app.navigationBars["添加字段"].waitForExistence(timeout: 3))
+        let fieldLabel = app.textFields["例：取票码、座位区域"]
+        let fieldValue = app.textFields["填写内容"]
+        fieldLabel.tap()
+        fieldLabel.typeText("QA field")
+        fieldValue.tap()
+        fieldValue.typeText("QA value")
+        app.buttons["添加"].tap()
+        XCTAssertTrue(app.textFields["QA field"].waitForExistence(timeout: 4))
         let title = app.textFields["活动名称"]
+        for _ in 0..<5 {
+            if title.isHittable { break }
+            scroll.swipeDown()
+        }
         XCTAssertTrue(title.waitForExistence(timeout: 3))
         title.tap()
         if let value = title.value as? String {

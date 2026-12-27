@@ -79,6 +79,9 @@ struct RecognitionConfirmView: View {
         }
         .ignoresSafeArea(.container, edges: .all)
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $showAddFieldSheet) {
+            addFieldSheet
+        }
         .sheet(isPresented: $showWalletSheet) {
             if let data = pkpassData {
                 WalletPresenter(passData: data) {
@@ -244,7 +247,16 @@ struct RecognitionConfirmView: View {
             tagsRow
             Divider().padding(.horizontal, AppSpacing.md)
 
-            // Add custom field
+            // Existing parsed/custom values remain editable. Empty parser
+            // default labels do not consume one of the two custom slots.
+            if !ticket.extraField1Label.isEmpty {
+                fieldRow(systemIcon: "textformat", label: ticket.extraField1Label, value: $ticket.extraField1Value)
+                Divider().padding(.horizontal, AppSpacing.md)
+            }
+            if !ticket.extraField2Label.isEmpty {
+                fieldRow(systemIcon: "textformat", label: ticket.extraField2Label, value: $ticket.extraField2Value)
+                Divider().padding(.horizontal, AppSpacing.md)
+            }
             addFieldRow
         }
         .background(Color(uiColor: isDark ? .secondarySystemBackground : .systemBackground))
@@ -380,19 +392,17 @@ struct RecognitionConfirmView: View {
                     .foregroundStyle(theme.accent)
                 Spacer()
                 // Show slot availability
-                let usedSlots = (ticket.extraField1Label.isEmpty ? 0 : 1) +
-                                (ticket.extraField2Label.isEmpty ? 0 : 1)
+                let usedSlots = ticket.usedExtraFieldCount
                 Text("\(usedSlots)/2")
                     .font(.system(size: 12))
                     .foregroundStyle(.tertiary)
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(ticket.usedExtraFieldCount >= 2)
         .padding(.horizontal, AppSpacing.md)
         .padding(.vertical, 12)
-        .sheet(isPresented: $showAddFieldSheet) {
-            addFieldSheet
-        }
     }
 
     private var addFieldSheet: some View {
@@ -511,15 +521,7 @@ struct RecognitionConfirmView: View {
     }
 
     private func commitCustomField() {
-        // Fill the first empty extra-field slot; show no-op if both occupied
-        if ticket.extraField1Label.isEmpty {
-            ticket.extraField1Label = newFieldLabel
-            ticket.extraField1Value = newFieldValue
-        } else if ticket.extraField2Label.isEmpty {
-            ticket.extraField2Label = newFieldLabel
-            ticket.extraField2Value = newFieldValue
-        }
-        // If both slots full, silently ignore — UI shows "2/2" hint
+        ticket.addExtraField(label: newFieldLabel, value: newFieldValue)
     }
 
     // MARK: Add to Wallet Button

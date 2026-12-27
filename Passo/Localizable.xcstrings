@@ -1,6 +1,8 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "今天": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Today"}}}},
+    "日期待定": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Date TBD"}}}},
     "电影": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Movie"}}}},
     "演出": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Concert"}}}},
     "高铁": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Train"}}}},

@@ -4,6 +4,27 @@ import XCTest
 /// Pure-logic tests for Ticket classification, archive, and expiry rules.
 final class TicketModelTests: XCTestCase {
 
+    func testCustomFieldsUseEmptyDefaultSlotsWithoutOverwritingExistingValues() {
+        let ticket = Ticket(ticketType: .generic, extraField1Label: "类型", extraField2Label: "编号")
+        XCTAssertEqual(ticket.usedExtraFieldCount, 0)
+        XCTAssertFalse(ticket.addExtraField(label: " ", value: "invalid"))
+        XCTAssertTrue(ticket.addExtraField(label: "QA field", value: "QA value"))
+        XCTAssertEqual(ticket.usedExtraFieldCount, 1)
+        XCTAssertEqual(ticket.extraField1Label, "QA field")
+        XCTAssertEqual(ticket.extraField1Value, "QA value")
+        XCTAssertTrue(ticket.addExtraField(label: "Second", value: "Existing data"))
+        XCTAssertEqual(ticket.usedExtraFieldCount, 2)
+        XCTAssertFalse(ticket.addExtraField(label: "Third", value: "Must not overwrite"))
+        XCTAssertEqual(ticket.extraField1Value, "QA value")
+        XCTAssertEqual(ticket.extraField2Value, "Existing data")
+
+        let recognized = Ticket(ticketType: .movie, extraField1Label: "影厅", extraField1Value: "IMAX 4", extraField2Label: "座位")
+        XCTAssertTrue(recognized.addExtraField(label: "Entry", value: "Gate B"))
+        XCTAssertEqual(recognized.extraField1Label, "影厅")
+        XCTAssertEqual(recognized.extraField1Value, "IMAX 4")
+        XCTAssertEqual(recognized.extraField2Value, "Gate B")
+    }
+
     // MARK: isCard — only .member is a card (P1-6)
 
     func testOnlyMemberIsCard() {

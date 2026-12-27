@@ -156,6 +156,32 @@ extension Ticket {
         set { ticketTypeRaw = newValue.rawValue }
     }
 
+    /// Two persisted extra-value slots. OCR may supply a default label with
+    /// no recognized value: such a slot is still available for manual entry.
+    var usedExtraFieldCount: Int {
+        (extraField1Value.isEmpty ? 0 : 1) + (extraField2Value.isEmpty ? 0 : 1)
+    }
+
+    /// A manual custom field can replace only an empty-value slot; never
+    /// overwrite a recognized or user-entered value.
+    @discardableResult
+    func addExtraField(label: String, value: String) -> Bool {
+        let label = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !label.isEmpty, !value.isEmpty else { return false }
+        if extraField1Value.isEmpty {
+            extraField1Label = label
+            extraField1Value = value
+            return true
+        }
+        if extraField2Value.isEmpty {
+            extraField2Label = label
+            extraField2Value = value
+            return true
+        }
+        return false
+    }
+
     var isExpired: Bool {
         guard let exp = expiresAt else { return false }
         return exp < Date()
