@@ -537,4 +537,96 @@ final class PassoUITests: XCTestCase {
         snap("edit_ticket_bottom_spacing")
         XCTAssertGreaterThan(app.frame.maxY - saveButton.frame.maxY, 16)
     }
+
+    func testEditCancelDoesNotAutosaveAndExplicitSaveCommits() throws {
+        let card = app.descendants(matching: .any)["topTicketCard"].firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 4))
+        card.tap()
+        func enterEditor() {
+            app.buttons["detailMoreMenu"].tap()
+            app.buttons["编辑票据"].tap()
+            XCTAssertTrue(app.staticTexts["editTicketTitle"].waitForExistence(timeout: 4))
+        }
+        func titleField() -> XCUIElement {
+            let field = app.textFields["活动名称"]
+            for _ in 0..<3 {
+                if field.isHittable { break }
+                app.scrollViews.firstMatch.swipeUp()
+            }
+            XCTAssertTrue(field.isHittable)
+            return field
+        }
+        enterEditor()
+        let initial = titleField().value as? String ?? ""
+        titleField().tap()
+        titleField().typeText(" TEMP")
+        XCTAssertNotEqual(titleField().value as? String, initial)
+        app.buttons["recognitionBack"].tap()
+        enterEditor()
+        XCTAssertEqual(titleField().value as? String, initial)
+        titleField().tap()
+        titleField().typeText(" SAVED")
+        app.buttons["保存"].tap()
+        XCTAssertTrue(app.buttons["detailMoreMenu"].waitForExistence(timeout: 4))
+        enterEditor()
+        XCTAssertEqual(titleField().value as? String, initial + " SAVED")
+        snap("edit_commit")
+    }
+
+    func testUnsignedWalletFallbackSavesLocally() throws {
+        app.terminate()
+        app.launchArguments = ["-uitest", "-uitest-empty", "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+        app.buttons["importMenu"].tap()
+        app.buttons["手动新建"].tap()
+        XCTAssertTrue(app.buttons["添加到 Wallet"].waitForExistence(timeout: 4))
+        let title = app.textFields["活动名称"]
+        for _ in 0..<3 {
+            if title.isHittable { break }
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(title.isHittable)
+        title.tap()
+        title.typeText("QA unsigned local ticket")
+        app.buttons["添加到 Wallet"].tap()
+        let alert = app.alerts["签名失败"]
+        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        snap("wallet_unconfigured_local_fallback")
+        alert.buttons["仅保存到票夹"].tap()
+        let confirmation = app.staticTexts["confirmInfoTitle"]
+        let closed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: confirmation)
+        XCTAssertEqual(XCTWaiter.wait(for: [closed], timeout: 8), .completed)
+        app.buttons["segment.全部"].tap()
+        XCTAssertTrue(app.staticTexts["QA unsigned local ticket"].firstMatch.waitForExistence(timeout: 5))
+    }
+
+    func testCardManualEditorUsesMemberFieldsAndOptionalDate() throws {
+        app.terminate()
+        app.launchArguments = ["-uitest", "-uitest-empty", "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+        app.tabBars.buttons["卡包"].tap()
+        app.buttons["cardImportMenu"].tap()
+        app.buttons["手动新建"].tap()
+        XCTAssertTrue(app.staticTexts["confirmInfoTitle"].waitForExistence(timeout: 4))
+        let dateToggle = app.switches["recognitionDateToggle"]
+        for _ in 0..<4 {
+            if dateToggle.isHittable { break }
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(dateToggle.isHittable)
+        XCTAssertEqual(dateToggle.value as? String, "0")
+        let member = app.textFields["会员等级"]
+        for _ in 0..<4 {
+            if member.isHittable { break }
+            app.scrollViews.firstMatch.swipeUp()
+        }
+        XCTAssertTrue(member.isHittable)
+        XCTAssertTrue(app.textFields["会员积分"].exists)
+        member.tap()
+        member.typeText("QA Gold")
+        snap("member_editor")
+        // This fixture is intentionally not persisted; the editor is cancelled.
+        app.buttons["recognitionBack"].tap()
+        XCTAssertTrue(app.buttons["cardImportMenu"].waitForExistence(timeout: 4))
+    }
 }

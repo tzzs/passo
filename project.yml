@@ -20,6 +20,7 @@ settings:
     INFOPLIST_FILE: Passo/Info.plist
     PRODUCT_BUNDLE_IDENTIFIER: com.passo.app
     DEVELOPMENT_TEAM: ""
+    PASS_TYPE_IDENTIFIER: pass.com.passo.ticket
     CODE_SIGN_STYLE: Automatic
     ENABLE_PREVIEWS: YES
     SWIFT_EMIT_LOC_STRINGS: YES         # Extract localizable strings from source into the String Catalog
@@ -53,6 +54,8 @@ targets:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         NSSupportsLiveActivities: true
+        PassoTeamIdentifier: "$(DEVELOPMENT_TEAM)"
+        PassoPassTypeIdentifier: "$(PASS_TYPE_IDENTIFIER)"
         NSCameraUsageDescription: "扫描票据条码和二维码"
         NSPhotoLibraryUsageDescription: "从相册导入票据截图"
         NSLocationWhenInUseUsageDescription: "在你到达场馆时发送票据提醒"

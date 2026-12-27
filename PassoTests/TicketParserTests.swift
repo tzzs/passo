@@ -44,4 +44,35 @@ final class TicketParserTests: XCTestCase {
         let ticket = TicketParser.parse(barcodeValue: "X", ocrText: ocr)
         XCTAssertNotNil(ticket.expiresAt)
     }
+
+    func testOCRDateUsesRecognizedTimeRatherThanMidnight() {
+        let ticket = TicketParser.parse(barcodeValue: "SYNTHETIC-MOVIE", ocrText: "电影票\n2099-06-12 19:45\n测试影厅")
+        let calendar = Calendar.current
+        XCTAssertEqual(ticket.eventDate.map { calendar.component(.hour, from: $0) }, 19)
+        XCTAssertEqual(ticket.eventDate.map { calendar.component(.minute, from: $0) }, 45)
+    }
+
+    func testRealOnDeviceVisionRecognizesSyntheticTicketImage() throws {
+        let qrData = try XCTUnwrap(WatchBarcodeRenderer.pngData(value: "PASSO-LOCAL-OCR-QA", format: "QR"))
+        let qr = try XCTUnwrap(UIImage(data: qrData))
+        let config = UIGraphicsImageRendererFormat()
+        config.scale = 1
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 1200, height: 760), format: config).image { ctx in
+            UIColor.white.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 1200, height: 760))
+            let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 52), .foregroundColor: UIColor.black]
+            for (index, line) in ["Synthetic Cinema", "IMAX ticket", "2099-06-12 19:45"].enumerated() {
+                (line as NSString).draw(at: CGPoint(x: 50, y: 55 + 95 * index), withAttributes: attrs)
+            }
+            qr.draw(in: CGRect(x: 65, y: 360, width: 330, height: 330))
+        }
+        let result = try TicketParser.analyzeImage(image)
+        XCTAssertEqual(result.barcodeValue, "PASSO-LOCAL-OCR-QA")
+        XCTAssertTrue(result.ocrText.contains("IMAX"), result.ocrText)
+        XCTAssertTrue(result.ocrText.contains("19:45"), result.ocrText)
+        let ticket = TicketParser.parse(barcodeValue: result.barcodeValue, ocrText: result.ocrText)
+        XCTAssertEqual(ticket.ticketType, .movie)
+        XCTAssertEqual(ticket.eventTime, "19:45")
+        XCTAssertEqual(ticket.eventDate.map { Calendar.current.component(.hour, from: $0) }, 19)
+    }
 }

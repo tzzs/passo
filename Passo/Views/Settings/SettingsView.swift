@@ -22,6 +22,7 @@ struct SettingsView: View {
     @State private var showPhotoImport        = false
     @State private var showScan               = false
     @State private var showClearConfirm       = false
+    @State private var mutationError: String?
     @State private var showShareExtensionTip  = false
 
     var body: some View {
@@ -44,6 +45,9 @@ struct SettingsView: View {
                 // ScanView needs modelContext — it's provided by the environment
                 ScanView()
             }
+            .alert("保存失败", isPresented: Binding(get: { mutationError != nil }, set: { if !$0 { mutationError = nil } })) {
+                Button("确定") { mutationError = nil }
+            } message: { Text(mutationError ?? "") }
             .confirmationDialog(
                 "清理已过期票据",
                 isPresented: $showClearConfirm,
@@ -64,7 +68,7 @@ struct SettingsView: View {
         Section {
             ProStatusCard(
                 isPro: isPro,
-                remaining: isPro ? 0 : StoreService.remainingFreeImports(isPro: false, tickets: tickets),
+                remaining: isPro ? 0 : StoreService.remainingFreeImports(isPro: false, tickets: tickets, history: achievements.ledger.events),
                 limit: StoreService.freeMonthlyImportLimit
             ) { showProSheet = true }
         }
@@ -215,11 +219,18 @@ struct SettingsView: View {
 
     private func clearExpiredTickets() {
         let toDelete = tickets.filter { $0.isExpired || $0.isUsed }
-        toDelete.forEach { ticket in
-            ReminderService.cancelReminder(ticketID: ticket.id)
-            modelContext.delete(ticket)
+        let ids = toDelete.map(\.id)
+        toDelete.forEach { modelContext.delete($0) }
+        do { try modelContext.save() }
+        catch {
+            modelContext.rollback()
+            mutationError = error.localizedDescription
+            return
         }
-        try? modelContext.save()
+        for id in ids {
+            ReminderService.cancelReminder(ticketID: id)
+            LiveActivityService.end(for: id)
+        }
     }
 }
 

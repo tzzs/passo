@@ -53,6 +53,10 @@
 			<string>None</string>
 		</dict>
 	</dict>
+	<key>PassoPassTypeIdentifier</key>
+	<string>$(PASS_TYPE_IDENTIFIER)</string>
+	<key>PassoTeamIdentifier</key>
+	<string>$(DEVELOPMENT_TEAM)</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

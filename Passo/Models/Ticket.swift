@@ -182,6 +182,52 @@ extension Ticket {
         return false
     }
 
+    /// Identifies likely duplicate imports, never treating an empty barcode
+    /// as unique identity. Caller may explicitly override the warning.
+    func duplicate(in tickets: [Ticket]) -> Ticket? {
+        guard !barcodeValue.isEmpty else { return nil }
+        return tickets.first {
+            $0.id != id && $0.barcodeValue == barcodeValue
+                && $0.eventDate == eventDate && $0.venue == venue
+        }
+    }
+
+    /// An editor owns an unsaved copy, so dismissing it cannot autosave
+    /// partial changes into the live SwiftData ticket.
+    func makeEditDraft() -> Ticket {
+        let draft = Ticket()
+        draft.applyEditableFields(from: self)
+        draft.thumbnailData = thumbnailData
+        draft.expiresAt = expiresAt
+        draft.notes = notes
+        return draft
+    }
+
+    /// Copy only the fields offered by the recognition editor. Identity,
+    /// provenance, archived state, Wallet membership and expiry are independent.
+    func applyEditableFields(from draft: Ticket) {
+        title = draft.title
+        venue = draft.venue
+        ticketTypeRaw = draft.ticketTypeRaw
+        eventDate = draft.eventDate
+        eventTime = draft.eventTime
+        seatInfo = draft.seatInfo
+        extraField1Label = draft.extraField1Label
+        extraField1Value = draft.extraField1Value
+        extraField2Label = draft.extraField2Label
+        extraField2Value = draft.extraField2Value
+        barcodeValue = draft.barcodeValue
+        barcodeFormat = draft.barcodeFormat
+        routeOrigin = draft.routeOrigin
+        routeDestination = draft.routeDestination
+        routeDuration = draft.routeDuration
+        arrivalTime = draft.arrivalTime
+        memberLevel = draft.memberLevel
+        memberPoints = draft.memberPoints
+        admissionWindow = draft.admissionWindow
+        tagsJSON = draft.tagsJSON
+    }
+
     var isExpired: Bool {
         guard let exp = expiresAt else { return false }
         return exp < Date()
@@ -324,6 +370,18 @@ extension Ticket {
         return candidates
             .filter { ($0.eventDate ?? .distantFuture) > now }
             .min { ($0.eventDate ?? .distantFuture) < ($1.eventDate ?? .distantFuture) }
+    }
+
+    /// Combine the calendar day and OCR/user-entered wall-clock time so
+    /// countdown, reminder and expiry use the same instant as the displayed text.
+    static func eventTimestamp(day: Date?, time: String, calendar: Calendar = .current) -> Date? {
+        guard let day else { return nil }
+        let parts = time.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":")
+        guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]),
+              (0...23).contains(hour), (0...59).contains(minute),
+              let combined = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day),
+              calendar.isDate(combined, inSameDayAs: day) else { return day }
+        return combined
     }
 
     // Default expiry rules per ticket type (spec §4.4)

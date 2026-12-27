@@ -12,6 +12,7 @@ struct ArchiveView: View {
     @Query(sort: \Ticket.importedAt, order: .reverse) private var tickets: [Ticket]
 
     @State private var renewingTicket: Ticket?
+    @State private var mutationError: String?
 
     private var isDark: Bool { colorScheme == .dark }
 
@@ -62,6 +63,9 @@ struct ArchiveView: View {
         }
         .navigationTitle("已归档")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("保存失败", isPresented: Binding(get: { mutationError != nil }, set: { if !$0 { mutationError = nil } })) {
+            Button("确定") { mutationError = nil }
+        } message: { Text(mutationError ?? "") }
         .sheet(item: $renewingTicket) { ticket in
             RenewalSheet(ticket: ticket) { newDate in
                 renew(ticket, to: newDate)
@@ -125,21 +129,30 @@ struct ArchiveView: View {
         ticket.isArchived = false
         ticket.isUsed     = false
         ticket.archivedAt = nil
-        try? modelContext.save()
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        if saveMutation() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
     }
 
     private func renew(_ ticket: Ticket, to newDate: Date) {
         ticket.renew(until: newDate)
-        try? modelContext.save()
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        if saveMutation() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
     }
 
     private func delete(_ ticket: Ticket) {
-        ReminderService.cancelReminder(ticketID: ticket.id)
+        let id = ticket.id
         modelContext.delete(ticket)
-        try? modelContext.save()
+        guard saveMutation() else { return }
+        ReminderService.cancelReminder(ticketID: id)
+        LiveActivityService.end(for: id)
         UINotificationFeedbackGenerator().notificationOccurred(.warning)
+    }
+
+    private func saveMutation() -> Bool {
+        do { try modelContext.save(); return true }
+        catch {
+            modelContext.rollback()
+            mutationError = error.localizedDescription
+            return false
+        }
     }
 
     // MARK: Empty State

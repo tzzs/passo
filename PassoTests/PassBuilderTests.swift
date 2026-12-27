@@ -65,4 +65,19 @@ final class PassBuilderTests: XCTestCase {
         // member → storeCard style
         XCTAssertNotNil(json["storeCard"])
     }
+
+    func testMembershipExpiryWithoutEventDateAndExplicitNoExpiry() throws {
+        let expiry = Date(timeIntervalSince1970: 1_900_000_000)
+        let membership = Ticket(ticketType: .member, expiresAt: expiry)
+        XCTAssertEqual(try buildJSON(membership)["expirationDate"] as? String, ISO8601DateFormatter().string(from: expiry))
+        let noExpiry = Ticket(ticketType: .generic, eventDate: expiry)
+        XCTAssertNil(try buildJSON(noExpiry)["expirationDate"])
+    }
+
+    func testSigningRejectsMissingConfigurationAndNonPassResponse() throws {
+        XCTAssertThrowsError(try SigningService.validateConfiguration(team: "", passType: "pass.com.passo.ticket"))
+        XCTAssertThrowsError(try SigningService.validateConfiguration(team: "$(DEVELOPMENT_TEAM)", passType: "pass.com.passo.ticket"))
+        XCTAssertNoThrow(try SigningService.validateConfiguration(team: "FAKETEAM", passType: "pass.com.passo.ticket"))
+        XCTAssertThrowsError(try SigningService.validatePassData(Data("<html>not a pass</html>".utf8), serial: "serial", passType: "pass.com.passo.ticket"))
+    }
 }

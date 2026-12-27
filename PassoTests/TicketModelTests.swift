@@ -248,4 +248,34 @@ final class TicketModelTests: XCTestCase {
         let expired = makeTicket(.concert, event: now.addingTimeInterval(-7200), expires: now.addingTimeInterval(-3600))
         XCTAssertNil(Ticket.upNext(from: [card, used, expired], now: now))
     }
+
+    func testEditDraftDoesNotChangeOriginalUntilApplied() {
+        let original = Ticket(title: "Original", ticketType: .movie, barcodeValue: "A")
+        original.isArchived = true
+        original.passSerialNumber = "serial"
+        let id = original.id
+        let draft = original.makeEditDraft()
+        draft.title = "Changed"
+        draft.barcodeValue = "B"
+        XCTAssertEqual(original.title, "Original")
+        XCTAssertEqual(original.barcodeValue, "A")
+        original.applyEditableFields(from: draft)
+        XCTAssertEqual(original.title, "Changed")
+        XCTAssertEqual(original.barcodeValue, "B")
+        XCTAssertEqual(original.id, id)
+        XCTAssertTrue(original.isArchived)
+        XCTAssertEqual(original.passSerialNumber, "serial")
+    }
+
+    func testSixEquivalentImportsDefaultToOneSavedTicket() {
+        let date = Date()
+        var tickets: [Ticket] = []
+        for _ in 0..<6 {
+            let candidate = Ticket(venue: "Synthetic venue", eventDate: date, barcodeValue: "TEST-1")
+            if candidate.duplicate(in: tickets) == nil { tickets.append(candidate) }
+        }
+        XCTAssertEqual(tickets.count, 1)
+        XCTAssertNil(Ticket(venue: "Other", eventDate: date, barcodeValue: "TEST-1").duplicate(in: tickets))
+        XCTAssertNil(Ticket(venue: "Synthetic venue", eventDate: date).duplicate(in: tickets))
+    }
 }

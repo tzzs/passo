@@ -8,6 +8,7 @@ import SwiftData
 /// Pick an image from the photo library, detect barcodes + OCR, then confirm.
 struct PhotoImportView: View {
     @Environment(\.dismiss)      private var dismiss
+    @ObservedObject private var achievements = AchievementService.shared
     @Environment(\.modelContext) private var modelContext
 
     /// When imported from the card wallet, an unrecognized result defaults here
@@ -181,7 +182,7 @@ struct PhotoImportView: View {
         needsManualInput = !analysis.hasRecognizedContent
 
         // Free tier gate: max 5 imports per calendar month (centralized in StoreService)
-        if StoreService.isAtFreeImportLimit(isPro: isPro, tickets: allTickets) {
+        if StoreService.isAtFreeImportLimit(isPro: isPro, tickets: allTickets, history: achievements.ledger.events) {
             phase = .picking
             showProGate = true
             return

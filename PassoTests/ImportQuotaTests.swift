@@ -29,4 +29,15 @@ final class ImportQuotaTests: XCTestCase {
             StoreService.freeMonthlyImportLimit
         )
     }
+
+    func testDeletionDoesNotRestoreMonthlyImportsAndHistoryDeduplicatesLiveRows() {
+        let tickets = (0..<5).map { _ in Ticket() }
+        let events = tickets.map {
+            AchievementEvent(kind: .ticketImported, ticketID: $0.id, ticketTypeRaw: $0.ticketTypeRaw,
+                             createdAt: $0.importedAt, source: .live)
+        }
+        XCTAssertEqual(StoreService.remainingFreeImports(isPro: false, tickets: [], history: events), 0)
+        XCTAssertEqual(StoreService.remainingFreeImports(isPro: false, tickets: Array(tickets.prefix(4)), history: Array(events.prefix(4))), 1)
+        XCTAssertTrue(StoreService.isAtFreeImportLimit(isPro: false, tickets: [], history: events))
+    }
 }

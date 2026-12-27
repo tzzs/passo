@@ -10,6 +10,7 @@ import SwiftData
 /// Expired cards leave here for the unified archive; soon-to-expire cards are flagged.
 struct CardWalletView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Query(sort: \Ticket.importedAt, order: .reverse) private var tickets: [Ticket]
 
@@ -91,7 +92,7 @@ struct CardWalletView: View {
                     if expandedID == card.id {
                         selectedTicket = card                       // 2nd tap → detail
                     } else {
-                        withAnimation(AppAnimation.cardAppear) {     // 1st tap → expand
+                        withAnimation(reduceMotion ? nil : AppAnimation.cardAppear) {     // 1st tap → expand
                             expandedID = card.id
                         }
                     }

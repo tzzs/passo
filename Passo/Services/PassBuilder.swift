@@ -44,9 +44,9 @@ enum PassBuilder {
 
         if let date = snapshot.eventDate {
             pass["relevantDate"] = ISO8601DateFormatter().string(from: date)
-            pass["expirationDate"] = ISO8601DateFormatter().string(
-                from: snapshot.expiresAt ?? Ticket.defaultExpiry(for: snapshot.ticketType, eventDate: date) ?? date
-            )
+        }
+        if let expiry = snapshot.expiresAt {
+            pass["expirationDate"] = ISO8601DateFormatter().string(from: expiry)
         }
 
         if let lat = snapshot.latitude, let lon = snapshot.longitude {

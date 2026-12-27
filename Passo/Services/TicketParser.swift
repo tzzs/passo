@@ -182,7 +182,7 @@ enum TicketParser {
         ticket.title    = extractTitle(from: text, type: type)
         ticket.venue    = extractVenue(from: text, type: type)
         ticket.eventTime = extractTime(from: text)
-        ticket.eventDate = parseEventDate(from: text)
+        ticket.eventDate = Ticket.eventTimestamp(day: parseEventDate(from: text), time: ticket.eventTime)
         ticket.seatInfo  = extractSeatInfo(from: text, type: type)
 
         switch type {

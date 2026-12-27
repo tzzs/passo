@@ -35,6 +35,7 @@ struct WalletView: View {
     @State private var selectedTicket: Ticket?
     @State private var topCardOffset:  CGSize = .zero
     @State private var searchText = ""
+    @State private var mutationError: String?
     @FocusState private var searchFocused: Bool
     @State private var typeFilter: TicketType?   // nil = 全部类型
 
@@ -124,6 +125,9 @@ struct WalletView: View {
                     topCardOffset = .zero
                 }
             }
+            .alert("保存失败", isPresented: Binding(get: { mutationError != nil }, set: { if !$0 { mutationError = nil } })) {
+                Button("确定") { mutationError = nil }
+            } message: { Text(mutationError ?? "") }
             .navigationDestination(item: $selectedTicket) { ticket in
                 PassDetailView(ticket: ticket)
             }
@@ -902,7 +906,7 @@ struct WalletView: View {
                 } else if dx < -swipeThreshold {
                     commitSwipe(direction: .left, ticket: ticket)
                 } else {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.75)) {
                         topCardOffset = .zero
                     }
                 }
@@ -913,23 +917,32 @@ struct WalletView: View {
         let screenWidth = UIScreen.main.bounds.width
         let flyX: CGFloat = direction == .right ? screenWidth + 100 : -(screenWidth + 100)
 
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.8), completionCriteria: .removed) {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.8), completionCriteria: .removed) {
             topCardOffset = CGSize(width: flyX, height: topCardOffset.height)
         } completion: {
             topCardOffset = .zero
-            ReminderService.cancelReminder(ticketID: ticket.id)
+            let id = ticket.id
             ticket.reminderEnabled = false
             ticket.reminderDate = nil
             if direction == .right {
                 ticket.isUsed = true
-                ticket.archivedAt = Date()   // stamp entry time so the archive sorts newest-first
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                ticket.archivedAt = Date()
             } else {
                 modelContext.delete(ticket)
-                UINotificationFeedbackGenerator().notificationOccurred(.warning)
             }
-            if (try? modelContext.save()) != nil, direction == .right {
+            do { try modelContext.save() }
+            catch {
+                modelContext.rollback()
+                mutationError = error.localizedDescription
+                return
+            }
+            ReminderService.cancelReminder(ticketID: id)
+            LiveActivityService.end(for: id)
+            if direction == .right {
                 AchievementService.shared.record([.ticketUsed], ticket: ticket)
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            } else {
+                UINotificationFeedbackGenerator().notificationOccurred(.warning)
             }
         }
     }

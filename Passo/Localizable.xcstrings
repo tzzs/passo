@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "设置日期": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Set date"}}}},
+    "出发站": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Departure station"}}}},
+    "到达站": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Arrival station"}}}},
+    "到达时间": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Arrival time"}}}},
+    "行程时长": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Journey duration"}}}},
+    "会员等级": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Membership tier"}}}},
+    "会员积分": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Membership points"}}}},
+    "入场时段": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Admission window"}}}},
+    "返回": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Back"}}}},
+    "翻转票据": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Flip ticket"}}}},
+    "未配置 Wallet 签名身份，请先仅保存到票夹。": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Wallet signing is not configured. Save the ticket locally first."}}}},
     "未命名票据": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Untitled ticket"}}}},
     "%lld天": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"%lldd"}}}},
     "暂无即将使用的票据": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"No upcoming tickets"}}}},
