@@ -63,66 +63,20 @@ struct RecognitionConfirmView: View {
     private var theme: TicketTheme { ticket.ticketType.theme }
 
     var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .top) {
-                background.ignoresSafeArea()
-
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: 0) {
-                        Color.clear
-                            .frame(height: AppSpacing.xl + AppSpacing.lg)
-                        navigationBar(topInset: proxy.safeAreaInsets.top)
-                        if shareNeedsManualInput && !refinementChangedFields { manualRecognitionNotice }
-                        if refinementChangedFields {
-                            Label("本机智能识别已补充建议，请核对后保存。", systemImage: "sparkles")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .padding(AppSpacing.md)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .accessibilityIdentifier("localIntelligenceSuggestions")
-                        }
-                        ticketPreview
-                            .padding(.top, AppSpacing.md)
-                        editableFieldsCard
-                            .padding(.top, AppSpacing.md)
-                    }
-                    .padding(.bottom, bottomControlReserve(bottomInset: proxy.safeAreaInsets.bottom))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-
-                if showAddedToast { successToast }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .ignoresSafeArea(.container, edges: .all)
-            .overlay(alignment: .bottom) {
-                addToWalletButton(bottomInset: proxy.safeAreaInsets.bottom)
-            }
-        }
-        .ignoresSafeArea(.container, edges: .all)
-        .allowsHitTesting(!isRefining)
-        .accessibilityHidden(isRefining)
-        .overlay {
-            if isRefining {
-                VStack(spacing: AppSpacing.md) {
-                    ProgressView()
-                    Text("正在本机智能识别…").font(.headline)
-                    Text("图片与文字不会发送到外部 AI 服务。")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                    Button("使用基础识别结果") { skipRefinement() }
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("skipLocalIntelligence")
-                }
-                .padding(AppSpacing.lg)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AppSpacing.radiusCard))
-                .padding(AppSpacing.lg)
-                .accessibilityIdentifier("localIntelligenceProgress")
+        Group {
+            if mode == .confirm, importEvidence != nil, LocalTicketIntelligence.isAvailable {
+                editorContent
+                    .disabled(isRefining)
+                    .overlay { refinementOverlay }
+                    .task { await refineImportIfPossible() }
+                    .onDisappear { skipRefinement() }
+            } else {
+                // Keep the normal editor hierarchy identical on unsupported
+                // devices and in manual / edit flows. No inference UI attached.
+                editorContent
             }
         }
         .toolbar(.hidden, for: .navigationBar)
-        .task { await refineImportIfPossible() }
-        .onDisappear { skipRefinement() }
         .onAppear {
             if initialTiming == nil {
                 initialTiming = Timing(date: ticket.eventDate, type: ticket.ticketType, expiry: ticket.expiresAt)
@@ -179,6 +133,66 @@ struct RecognitionConfirmView: View {
         .sheet(isPresented: $showProGate) {
             ProUpgradeSheet()
                 .environmentObject(StoreService.shared)
+        }
+    }
+
+    private var editorContent: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .top) {
+                background.ignoresSafeArea()
+
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        Color.clear
+                            .frame(height: AppSpacing.xl + AppSpacing.lg)
+                        navigationBar(topInset: proxy.safeAreaInsets.top)
+                        if shareNeedsManualInput && !refinementChangedFields { manualRecognitionNotice }
+                        if refinementChangedFields {
+                            Label("本机智能识别已补充建议，请核对后保存。", systemImage: "sparkles")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .padding(AppSpacing.md)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityIdentifier("localIntelligenceSuggestions")
+                        }
+                        ticketPreview
+                            .padding(.top, AppSpacing.md)
+                        editableFieldsCard
+                            .padding(.top, AppSpacing.md)
+                    }
+                    .padding(.bottom, bottomControlReserve(bottomInset: proxy.safeAreaInsets.bottom))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+
+                if showAddedToast { successToast }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea(.container, edges: .all)
+            .overlay(alignment: .bottom) {
+                addToWalletButton(bottomInset: proxy.safeAreaInsets.bottom)
+            }
+        }
+        .ignoresSafeArea(.container, edges: .all)
+    }
+
+    @ViewBuilder
+    private var refinementOverlay: some View {
+        if isRefining {
+            VStack(spacing: AppSpacing.md) {
+                ProgressView()
+                Text("正在本机智能识别…").font(.headline)
+                Text("图片与文字不会发送到外部 AI 服务。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Button("使用基础识别结果") { skipRefinement() }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("skipLocalIntelligence")
+            }
+            .padding(AppSpacing.lg)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AppSpacing.radiusCard))
+            .padding(AppSpacing.lg)
+            .accessibilityIdentifier("localIntelligenceProgress")
         }
     }
 
