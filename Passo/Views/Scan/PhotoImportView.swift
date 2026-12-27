@@ -21,6 +21,7 @@ struct PhotoImportView: View {
     @State private var phase: Phase = .picking
     @State private var detectedTicket: Ticket?
     @State private var showProGate = false
+    @State private var needsManualInput = false
 
     private enum Phase {
         case picking
@@ -30,36 +31,35 @@ struct PhotoImportView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                switch phase {
-                case .picking:
-                    pickerBody
-
-                case .analyzing:
-                    analyzingOverlay
-
-                case .failed(let msg):
-                    failedView(message: msg)
-
-                case .confirmed:
-                    EmptyView()
+        // The PhotosPicker is itself a system modal. Presenting a nested
+        // confirmation sheet while the picker is dismissing can leave an
+        // empty host on iOS 26. Show confirmation in the same parent sheet
+        // instead; its existing dismiss action returns directly to the wallet.
+        if let detectedTicket {
+            RecognitionConfirmView(ticket: detectedTicket, shareNeedsManualInput: needsManualInput)
+        } else {
+            NavigationStack {
+                Group {
+                    switch phase {
+                    case .picking:
+                        pickerBody
+                    case .analyzing, .confirmed:
+                        analyzingOverlay
+                    case .failed(let msg):
+                        failedView(message: msg)
+                    }
                 }
-            }
-            .navigationTitle("从相册导入")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                .navigationTitle("从相册导入")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("取消") { dismiss() }
+                    }
                 }
-            }
-            .sheet(item: $detectedTicket) { ticket in
-                RecognitionConfirmView(ticket: ticket)
-                    .onDisappear { dismiss() }
-            }
-            .sheet(isPresented: $showProGate) {
-                ProUpgradeSheet()
-                    .environmentObject(StoreService.shared)
+                .sheet(isPresented: $showProGate) {
+                    ProUpgradeSheet()
+                        .environmentObject(StoreService.shared)
+                }
             }
         }
     }
@@ -170,16 +170,15 @@ struct PhotoImportView: View {
 
         let analysis: TicketParser.ImageAnalysisResult
         do {
-            analysis = try TicketParser.analyzeImage(uiImage)
+            analysis = try await Task.detached(priority: .userInitiated) {
+                try TicketParser.analyzeImage(uiImage)
+            }.value
         } catch {
             phase = .failed("图像分析失败：\(error.localizedDescription)")
             return
         }
 
-        if !analysis.hasRecognizedContent {
-            phase = .failed("未在图片中检测到票据信息，请确认图片包含条码或二维码")
-            return
-        }
+        needsManualInput = !analysis.hasRecognizedContent
 
         // Free tier gate: max 5 imports per calendar month (centralized in StoreService)
         if StoreService.isAtFreeImportLimit(isPro: isPro, tickets: allTickets) {
@@ -192,7 +191,7 @@ struct PhotoImportView: View {
         ticket.barcodeFormat = analysis.barcodeFormat
         ticket.sourceApp = "相册导入"
 
-        // Capture thumbnail from selected image
+        // Preserve a manual fallback even when OCR/barcode recognition fails.
         ticket.thumbnailData = await thumbnailData(from: uiImage)
 
         phase = .confirmed

@@ -492,6 +492,7 @@ struct BarcodeImageView: View {
     let size: CGFloat
 
     @State private var barcodeImage: UIImage?
+    @State private var renderFailed = false
 
     var body: some View {
         Group {
@@ -501,53 +502,34 @@ struct BarcodeImageView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(width: isLinear ? size * 2.2 : size, height: size)
+                    .accessibilityLabel(Text("条码"))
             } else {
                 RoundedRectangle(cornerRadius: 4)
                     .fill(Color.gray.opacity(0.15))
                     .frame(width: isLinear ? size * 2.2 : size, height: size)
+                    .overlay {
+                        if renderFailed {
+                            Text("不支持显示此条码格式")
+                                .font(.caption2)
+                                .multilineTextAlignment(.center)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
             }
         }
-        .task(id: value) {
-            barcodeImage = await generateBarcode()
+        .task(id: "\(format):\(value)") {
+            barcodeImage = nil
+            renderFailed = false
+            let data = await Task.detached(priority: .userInitiated) {
+                WatchBarcodeRenderer.pngData(value: value, format: format)
+            }.value
+            guard !Task.isCancelled else { return }
+            barcodeImage = data.flatMap(UIImage.init(data:))
+            renderFailed = !value.isEmpty && barcodeImage == nil
         }
     }
 
     private var isLinear: Bool { format != "QR" && format != "DataMatrix" && format != "Aztec" }
-
-    private func generateBarcode() async -> UIImage? {
-        guard !value.isEmpty else { return nil }
-        return await Task.detached(priority: .userInitiated) {
-            let data = value.data(using: .utf8) ?? Data()
-            let ciContext = CIContext()
-
-            if self.format == "QR" || self.format == "DataMatrix" || self.format == "Aztec" {
-                return self.generateQR(data: data, context: ciContext)
-            } else {
-                return self.generateCode128(data: data, context: ciContext)
-            }
-        }.value
-    }
-
-    private nonisolated func generateQR(data: Data, context: CIContext) -> UIImage? {
-        let filter = CIFilter.qrCodeGenerator()
-        filter.message = data
-        filter.correctionLevel = "M"
-        return renderCIImage(filter.outputImage, scale: 10, context: context)
-    }
-
-    private nonisolated func generateCode128(data: Data, context: CIContext) -> UIImage? {
-        let filter = CIFilter.code128BarcodeGenerator()
-        filter.message = data
-        filter.quietSpace = 4
-        return renderCIImage(filter.outputImage, scale: 3, context: context)
-    }
-
-    private nonisolated func renderCIImage(_ ciImage: CIImage?, scale: CGFloat, context: CIContext) -> UIImage? {
-        guard let ciImage else { return nil }
-        let scaled = ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-        guard let cgImage = context.createCGImage(scaled, from: scaled.extent) else { return nil }
-        return UIImage(cgImage: cgImage)
-    }
 }
 
 // MARK: - Previews (all 6 ticket types)

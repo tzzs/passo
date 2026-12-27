@@ -58,9 +58,16 @@ struct WatchBarcodeDetailView: View {
                 .fill(.gray.opacity(0.2))
                 .frame(height: 120)
                 .overlay {
-                    Text("无条码")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    VStack {
+                        Text(ticket.barcodeValue.isEmpty ? "无条码" : "无法显示此条码格式")
+                            .font(.footnote)
+                        if !ticket.barcodeValue.isEmpty {
+                            Text(ticket.barcodeValue)
+                                .font(.caption2.monospaced())
+                                .lineLimit(3)
+                        }
+                    }
+                    .foregroundStyle(.secondary)
                 }
         }
     }

@@ -122,16 +122,17 @@ struct GlassSegmentedControl: View {
                         selectedIndex = i
                     }
                 } label: {
-                    Text(items[i])
+                    Text(LocalizedStringKey(items[i]))
                         .font(.system(size: 14, weight: .medium))
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+                        .frame(minHeight: 44)
                         .background(
                             selectedIndex == i
                                 ? (isDark ? Color.white.opacity(0.18) : Color.white.opacity(0.85))
                                 : Color.clear
                         )
                         .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .contentShape(Rectangle())
                         .foregroundStyle(
                             isDark ? Color.white : Color.black
                         )
@@ -143,6 +144,7 @@ struct GlassSegmentedControl: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("segment.\(items[i])")
+                .accessibilityAddTraits(selectedIndex == i ? .isSelected : [])
             }
         }
         .padding(3)
@@ -161,6 +163,7 @@ struct GlassSegmentedControl: View {
 
 /// Small pill badge showing ticket type + emoji.
 struct TicketTypeBadge: View {
+    @Environment(\.colorScheme) private var colorScheme
     let type: TicketType
 
     var body: some View {
@@ -177,7 +180,7 @@ struct TicketTypeBadge: View {
             Capsule()
                 .strokeBorder(type.theme.accent.opacity(0.34), lineWidth: 1)
         )
-        .foregroundStyle(type.theme.accent)
+        .foregroundStyle(colorScheme == .dark ? type.theme.accent : Color.primary)
         .clipShape(Capsule())
     }
 }

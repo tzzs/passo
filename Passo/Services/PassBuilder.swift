@@ -10,6 +10,9 @@ enum PassBuilder {
     // MARK: - Public API
 
     static func buildPassJSON(snapshot: TicketSnapshot, teamIdentifier: String, passTypeIdentifier: String) throws -> Data {
+        guard snapshot.barcodeValue.isEmpty || pkBarcodeFormat(snapshot.barcodeFormat) != nil else {
+            throw BuildError.unsupportedBarcode
+        }
         let dict = buildDictionary(snapshot: snapshot, teamIdentifier: teamIdentifier, passTypeIdentifier: passTypeIdentifier)
         return try JSONSerialization.data(withJSONObject: dict, options: [.prettyPrinted, .sortedKeys])
     }
@@ -29,11 +32,11 @@ enum PassBuilder {
         // Barcode: emit only when we actually have a value (an empty `message`
         // is rejected by PassKit). `barcodes` (iOS 9+) is an array; `barcode`
         // (legacy, iOS 8) must be a *single* dictionary — not the array.
-        if !snapshot.barcodeValue.isEmpty {
+        if !snapshot.barcodeValue.isEmpty, let format = pkBarcodeFormat(snapshot.barcodeFormat) {
             let barcode: [String: Any] = [
                 "message": snapshot.barcodeValue,
-                "format": pkBarcodeFormat(snapshot.barcodeFormat),
-                "messageEncoding": "iso-8859-1"
+                "format": format,
+                "messageEncoding": "utf-8"
             ]
             pass["barcodes"] = [barcode]
             pass["barcode"]  = barcode
@@ -158,14 +161,18 @@ enum PassBuilder {
         }
     }
 
-    private static func pkBarcodeFormat(_ format: String) -> String {
+    enum BuildError: LocalizedError {
+        case unsupportedBarcode
+        var errorDescription: String? { String(localized: "此条码格式不支持添加到 Wallet，请仅保存到票夹。") }
+    }
+
+    private static func pkBarcodeFormat(_ format: String) -> String? {
         switch format.uppercased() {
         case "QR":         return "PKBarcodeFormatQR"
         case "CODE128":    return "PKBarcodeFormatCode128"
-        case "EAN13":      return "PKBarcodeFormatEAN13"
-        case "EAN8":       return "PKBarcodeFormatEAN8"
-        case "DATAMATRIX": return "PKBarcodeFormatQR"  // fallback
-        default:           return "PKBarcodeFormatQR"
+        case "AZTEC":      return "PKBarcodeFormatAztec"
+        case "PDF417":     return "PKBarcodeFormatPDF417"
+        default:           return nil
         }
     }
 }

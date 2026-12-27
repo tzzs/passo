@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import UIKit
 import PassKit
 @preconcurrency import MapKit
@@ -84,6 +85,7 @@ struct PassDetailView: View {
     @State private var mapCoordinate: CLLocationCoordinate2D?
     @State private var reminderEnabled: Bool = false
     @State private var scheduledReminderDate: Date?
+    @State private var isSchedulingReminder = false
     @State private var showEditNotes = false
     @State private var showDeleteConfirm = false
     @State private var showEditTicket = false
@@ -129,11 +131,12 @@ struct PassDetailView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .statusBarHidden(false)
         .task {
             reminderEnabled = ticket.reminderEnabled
             editingNotes = ticket.notes
-            scheduledReminderDate = ReminderService.reminderDate(for: TicketSnapshot(ticket: ticket))
+            scheduledReminderDate = ticket.reminderDate
             await loadMapSnapshot()
             // F2: sync isAddedToWallet with actual PKPassLibrary state
             syncWalletStatus()
@@ -216,6 +219,9 @@ struct PassDetailView: View {
     }
 
     private func archiveTicket() {
+        ReminderService.cancelReminder(ticketID: ticket.id)
+        ticket.reminderEnabled = false
+        ticket.reminderDate = nil
         ticket.isArchived = true
         ticket.archivedAt = Date()
         if (try? modelContext.save()) != nil {
@@ -398,6 +404,7 @@ struct PassDetailView: View {
                     .frame(width: 44, height: 44)          // HIG 44pt hit target
                     .contentShape(Circle())
             }
+            .disabled(isSchedulingReminder)
             .accessibilityLabel("更多操作")
             .accessibilityIdentifier("detailMoreMenu")
         }
@@ -646,6 +653,7 @@ struct PassDetailView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(isSchedulingReminder)
         .accessibilityIdentifier("detailExpiryRow")
         .accessibilityLabel("编辑过期时间")
     }
@@ -774,27 +782,50 @@ struct PassDetailView: View {
 
             Spacer()
 
-            Toggle("", isOn: $reminderEnabled)
-                .labelsHidden()
-                .tint(theme.accent)
-                .onChange(of: reminderEnabled) { _, enabled in
+            Toggle("提醒", isOn: Binding(
+                get: { reminderEnabled },
+                set: { enabled in
+                    reminderEnabled = enabled
                     Task { await toggleReminder(enabled) }
                 }
+            ))
+            .labelsHidden()
+            .tint(theme.accent)
+            .disabled(isSchedulingReminder || ticket.isInArchive)
+            .accessibilityIdentifier("detailReminderToggle")
         }
         .padding(.horizontal, AppSpacing.md)
         .padding(.vertical, 12)
     }
 
     private func toggleReminder(_ enable: Bool) async {
+        guard !isSchedulingReminder else { return }
+        isSchedulingReminder = true
+        defer { isSchedulingReminder = false }
         let snapshot = TicketSnapshot(ticket: ticket)
         if enable {
-            let date = await ReminderService.scheduleReminder(snapshot: snapshot, ticketID: ticket.id)
+            let id = ticket.id
+            let date = await ReminderService.scheduleReminder(snapshot: snapshot, ticketID: id)
+            // A ticket could have been deleted/archived via another view while
+            // system authorization was awaiting a response.
+            guard ticket.modelContext != nil, !ticket.isDeleted, !ticket.isInArchive else {
+                ReminderService.cancelReminder(ticketID: id)
+                reminderEnabled = false
+                return
+            }
             scheduledReminderDate = date
             ticket.reminderEnabled = date != nil
             ticket.reminderDate    = date
-            if date == nil { reminderEnabled = false }
-            if snapshot.latitude != nil || !snapshot.venueAddress.isEmpty {
-                await ReminderService.scheduleLocationReminder(snapshot: snapshot, ticketID: ticket.id)
+            if date == nil {
+                reminderEnabled = false
+                ReminderService.cancelReminder(ticketID: ticket.id)
+            }
+            if date != nil, snapshot.latitude != nil, snapshot.longitude != nil {
+                await ReminderService.scheduleLocationReminder(snapshot: snapshot, ticketID: id)
+                guard ticket.modelContext != nil, !ticket.isDeleted, !ticket.isInArchive else {
+                    ReminderService.cancelReminder(ticketID: id)
+                    return
+                }
             }
         } else {
             ReminderService.cancelReminder(ticketID: ticket.id)
@@ -848,6 +879,7 @@ struct PassDetailView: View {
                 } label: {
                     walletButtonLabel(icon: "wallet.pass", title: "在 Wallet 中查看")
                 }
+                .accessibilityIdentifier("detailWalletAction")
             } else {
                 // Save-only ticket — offer to (re)generate the signed pass now.
                 Button {
@@ -862,6 +894,7 @@ struct PassDetailView: View {
                     }
                 }
                 .disabled(isSigningWallet)
+                .accessibilityIdentifier("detailWalletAction")
             }
         }
         .padding(.horizontal, hPad)

@@ -1,4 +1,5 @@
 import Foundation
+import CoreImage
 import ImageIO
 import Vision
 import UIKit
@@ -90,10 +91,21 @@ enum TicketParser {
         ocrReq.recognitionLanguages = ["zh-Hans", "en-US"]
         ocrReq.usesLanguageCorrection = usesLanguageCorrection
 
-        try handler.perform([barcodeReq, ocrReq])
+        // Independent Vision failures must not discard the other result.
+        try? handler.perform([barcodeReq])
+        let ocrHandler = VNImageRequestHandler(cgImage: cgImage,
+            orientation: cgImagePropertyOrientation(from: image.imageOrientation), options: [:])
+        try? ocrHandler.perform([ocrReq])
 
         let barcode = barcodeReq.results?.first
-        let barcodeValue = barcode?.payloadStringValue ?? ""
+        let fallbackQR = barcode?.payloadStringValue == nil
+            ? CIDetector(ofType: CIDetectorTypeQRCode, context: CIContext(),
+                         options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])?
+                .features(in: CIImage(cgImage: cgImage),
+                           options: [CIDetectorImageOrientation: NSNumber(value: cgImagePropertyOrientation(from: image.imageOrientation).rawValue)])
+                .compactMap { ($0 as? CIQRCodeFeature)?.messageString }.first
+            : nil
+        let barcodeValue = barcode?.payloadStringValue ?? fallbackQR ?? ""
         // Keep line breaks: extractTitle() relies on per-line splitting.
         let ocrText = (ocrReq.results ?? [])
             .compactMap { $0.topCandidates(1).first?.string }
@@ -101,7 +113,7 @@ enum TicketParser {
 
         return ImageAnalysisResult(
             barcodeValue: barcodeValue,
-            barcodeFormat: barcodeFormatString(for: barcode?.symbology),
+            barcodeFormat: fallbackQR == nil ? barcodeFormatString(for: barcode?.symbology) : "QR",
             ocrText: ocrText
         )
     }
@@ -122,7 +134,7 @@ enum TicketParser {
     }
 
     private static var supportedBarcodeSymbologies: [VNBarcodeSymbology] {
-        [.qr, .dataMatrix, .aztec, .code128, .ean13, .itf14, .code39]
+        [.qr, .dataMatrix, .aztec, .code128, .ean13, .ean8, .itf14, .code39]
     }
 
     private static func cgImagePropertyOrientation(from orientation: UIImage.Orientation) -> CGImagePropertyOrientation {

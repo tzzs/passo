@@ -19,26 +19,9 @@ enum ReminderService {
 
     // MARK: - Location Authorization
 
+    @MainActor
     private static func requestLocationAuthorization() async -> Bool {
-        await withCheckedContinuation { continuation in
-            let delegate = LocationAuthDelegate(continuation: continuation)
-            // Store delegate so it isn't deallocated before callback fires
-            LocationAuthDelegate.activeDelegate = delegate
-            let manager = CLLocationManager()
-            manager.delegate = delegate
-            let status = manager.authorizationStatus
-            switch status {
-            case .authorizedWhenInUse, .authorizedAlways:
-                LocationAuthDelegate.activeDelegate = nil
-                continuation.resume(returning: true)
-            case .notDetermined:
-                manager.requestWhenInUseAuthorization()
-                // delegate fires didChangeAuthorization
-            default:
-                LocationAuthDelegate.activeDelegate = nil
-                continuation.resume(returning: false)
-            }
-        }
+        await LocationAuthDelegate.shared.request()
     }
 
     @discardableResult
@@ -67,9 +50,13 @@ enum ReminderService {
         )
 
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: [ticketID.uuidString])
-        try? await center.add(request)
-        return fireDate
+        // Adding the same identifier replaces its old request atomically.
+        do {
+            try await center.add(request)
+            return fireDate
+        } catch {
+            return nil
+        }
     }
 
     static func scheduleLocationReminder(snapshot: TicketSnapshot, ticketID: UUID) async {
@@ -99,7 +86,6 @@ enum ReminderService {
         )
 
         let center = UNUserNotificationCenter.current()
-        center.removePendingNotificationRequests(withIdentifiers: ["location-\(ticketID.uuidString)"])
         try? await center.add(request)
     }
 
@@ -164,23 +150,38 @@ enum ReminderService {
 
 // Helper that bridges CLLocationManagerDelegate callback into async/await.
 // Retained via a static slot so it isn't deallocated before the delegate fires.
+@MainActor
 private final class LocationAuthDelegate: NSObject, CLLocationManagerDelegate {
+    static let shared = LocationAuthDelegate()
+    private var manager: CLLocationManager?
+    private var waiters: [CheckedContinuation<Bool, Never>] = []
 
-    nonisolated(unsafe) static var activeDelegate: LocationAuthDelegate?
-
-    private let continuation: CheckedContinuation<Bool, Never>
-    private var resumed = false
-
-    init(continuation: CheckedContinuation<Bool, Never>) {
-        self.continuation = continuation
+    func request() async -> Bool {
+        let manager = self.manager ?? CLLocationManager()
+        switch manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways: return true
+        case .notDetermined:
+            return await withCheckedContinuation { continuation in
+                waiters.append(continuation)
+                if self.manager == nil {
+                    self.manager = manager
+                    manager.delegate = self
+                    manager.requestWhenInUseAuthorization()
+                }
+            }
+        default: return false
+        }
     }
 
-    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        guard !resumed else { return }
-        resumed = true
-        Self.activeDelegate = nil
-        let granted = manager.authorizationStatus == .authorizedWhenInUse
-                   || manager.authorizationStatus == .authorizedAlways
-        continuation.resume(returning: granted)
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
+        guard status != .notDetermined else { return }
+        Task { @MainActor in
+            let granted = status == .authorizedWhenInUse || status == .authorizedAlways
+            let pending = self.waiters
+            self.waiters.removeAll()
+            self.manager = nil
+            pending.forEach { $0.resume(returning: granted) }
+        }
     }
 }

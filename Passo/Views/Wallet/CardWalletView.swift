@@ -52,7 +52,7 @@ struct CardWalletView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(hex: isDark ? "#0E0E10" : "#F4F1EA").ignoresSafeArea()
+                (isDark ? Color(hex: "#0E0E10") : Color(uiColor: .systemGroupedBackground)).ignoresSafeArea()
 
                 ScrollView {
                     VStack(spacing: 0) {
@@ -260,6 +260,7 @@ struct CardWalletView: View {
                             .overlay(Circle().strokeBorder(Color.white.opacity(isDark ? 0.15 : 0.4), lineWidth: 1))
                     )
             }
+            .accessibilityLabel("导入卡片")
             .accessibilityIdentifier("cardImportMenu")
         }
         .padding(.horizontal, AppSpacing.md)

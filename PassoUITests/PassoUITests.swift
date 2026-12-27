@@ -21,6 +21,99 @@ final class PassoUITests: XCTestCase {
         add(att)
     }
 
+    func testPrimaryScreensAndEnglishNavigation() throws {
+        snap("home_upcoming")
+        let settings = app.tabBars.buttons["设置"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 3))
+        settings.tap()
+        XCTAssertTrue(app.buttons["achievementEntry"].waitForExistence(timeout: 3))
+        snap("settings")
+        app.buttons["achievementEntry"].tap()
+        XCTAssertTrue(app.staticTexts["achievementLevel"].waitForExistence(timeout: 3))
+        snap("achievements")
+
+        app.terminate()
+        app.launchArguments = ["-uitest", "-AppleLanguages", "(en)"]
+        app.launch()
+        XCTAssertTrue(app.tabBars.buttons["Tickets"].waitForExistence(timeout: 5))
+        let all = app.buttons["segment.全部"]
+        XCTAssertTrue(all.waitForExistence(timeout: 3))
+        XCTAssertEqual(all.label, "All")
+        all.tap()
+        snap("english_timeline")
+    }
+
+    func testReopeningPersistedReminderDoesNotTriggerScheduling() throws {
+        app.terminate()
+        app.launchArguments = ["-uitest", "-uitest-empty", "-uitest-reminder", "-AppleLanguages", "(zh-Hans)"]
+        app.launch()
+        let card = app.descendants(matching: .any).matching(identifier: "topTicketCard").firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 4))
+        card.tap()
+        let toggle = app.switches["detailReminderToggle"]
+        if !toggle.isHittable { app.swipeUp() }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 4))
+        XCTAssertEqual(toggle.value as? String, "1", "Existing reminder remains enabled without a new user intent")
+        XCTAssertFalse(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.exists,
+                       "Viewing a saved reminder must not request permission")
+        snap("persisted_reminder")
+    }
+
+    func testPhotoPickerSyntheticFixture() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["PASSO_PHOTO_QA"] == "1",
+                          "Requires a dedicated simulator with one synthetic fixture in Photos")
+        app.terminate()
+        let arguments = ["-uitest", "-uitest-empty", "-uitest-photo-qa", "-AppleLanguages", "(zh-Hans)"]
+        app.launchArguments = arguments + ["-uitest-reset-photo-qa"]
+        app.launch()
+        app.buttons["importMenu"].tap()
+        app.buttons["从相册导入"].tap()
+        let open = app.buttons["打开相册"]
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+        snap("photo_import")
+        open.tap()
+        // Photos picker is a system-owned remote sheet. Capture it for evidence.
+        sleep(2)
+        snap("photo_picker")
+        let firstCell = app.cells.firstMatch
+        if firstCell.exists && firstCell.isHittable {
+            firstCell.tap()
+        } else {
+            // On the verified iOS 26.5 picker, the privacy explainer occupies
+            // the first third of the screen. The synthetic blue rectangle is
+            // the first thumbnail, centered at (0.16, 0.41).
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.16, dy: 0.41)).tap()
+        }
+        sleep(2)
+        snap("photo_after_selection")
+        let confirm = app.staticTexts["confirmInfoTitle"]
+        let confirmed = confirm.waitForExistence(timeout: 15)
+        if !confirmed {
+            snap("photo_selection_failure")
+            print("Photo QA app frame: \(app.frame)\n\(app.debugDescription)")
+        }
+        XCTAssertTrue(confirmed)
+        XCTAssertTrue(app.staticTexts["manualRecognitionNotice"].exists,
+                      "Unrecognized photo must open manual confirmation rather than discard source")
+        snap("photo_manual_confirmation")
+        let title = app.textFields["活动名称"]
+        XCTAssertTrue(title.waitForExistence(timeout: 3))
+        title.tap()
+        if let value = title.value as? String {
+            title.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: value.count))
+        }
+        title.typeText("QA imported photo")
+        app.buttons["仅保存到票夹"].tap()
+        let dismissed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: confirm)
+        XCTAssertEqual(XCTWaiter.wait(for: [dismissed], timeout: 6), .completed)
+        app.terminate()
+        app.launchArguments = arguments
+        app.launch()
+        app.buttons["segment.全部"].tap()
+        XCTAssertTrue(app.staticTexts["QA imported photo"].firstMatch.waitForExistence(timeout: 4))
+        snap("photo_saved_reopened")
+    }
+
     func testAchievementCenterAndLiveUnlock() throws {
         // A fresh in-memory ticket store and ledger; no real app data is touched.
         app.terminate()
@@ -162,6 +255,7 @@ final class PassoUITests: XCTestCase {
     func testAllTimeline() throws {
         let allSegment = app.buttons["segment.全部"]
         XCTAssertTrue(allSegment.waitForExistence(timeout: 2))
+        XCTAssertGreaterThanOrEqual(allSegment.frame.height, 44, "Inactive segment should have a real minimum touch target")
         allSegment.tap()
         sleep(1)
         snap("all_timeline")
@@ -176,18 +270,22 @@ final class PassoUITests: XCTestCase {
     /// Archive flow: swipe the top pile card to mark used → archive entry → archive view.
     func testArchiveFlow() throws {
         let card = app.descendants(matching: .any).matching(identifier: "topTicketCard").firstMatch
-        if card.waitForExistence(timeout: 2) {
-            let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
-            let end   = card.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+        XCTAssertTrue(card.waitForExistence(timeout: 3))
+        do {
+            // SwiftUI may expose a single title text as the accessibility
+            // element. Use that real vertical row, but swipe the entire card
+            // width, not the title's narrow text bounds (threshold is 120pt).
+            let y = card.frame.midY / app.frame.height
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: y))
+            let end   = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: y))
             start.press(forDuration: 0.05, thenDragTo: end)
             sleep(1)
         }
         let archiveEntry = app.buttons["archiveEntry"].firstMatch
-        if archiveEntry.waitForExistence(timeout: 2) {
-            archiveEntry.tap()
-            sleep(1)
-            snap("archive_view")
-        }
+        XCTAssertTrue(archiveEntry.waitForExistence(timeout: 3))
+        archiveEntry.tap()
+        sleep(1)
+        snap("archive_view")
     }
 
     /// Renewal flow: an expired ticket in the archive exposes "编辑有效期",
@@ -230,6 +328,12 @@ final class PassoUITests: XCTestCase {
         snap("detail_initial")    // map placeholder
         sleep(4)
         snap("detail_after_map")  // map loaded — width must be unchanged
+        // The floating system tab bar previously overlapped the Wallet CTA.
+        XCTAssertFalse(app.tabBars.firstMatch.exists, "Detail screen must not crowd its Wallet action with a global tab bar.")
+        let wallet = app.buttons["detailWalletAction"]
+        if !wallet.isHittable { app.swipeUp() }
+        XCTAssertTrue(wallet.isHittable, "Wallet action must be reachable without tapping the external service")
+        snap("detail_wallet_action")
     }
 
     /// Detail expiry row should open a focused validity editor.

@@ -8,7 +8,7 @@ enum AppTab: Int, CaseIterable {
     case cards    = 1  // 卡包（会员/长期卡）
     case settings = 2  // 设置
 
-    var title: String {
+    var title: LocalizedStringKey {
         switch self {
         case .tickets:  return "票据"
         case .cards:    return "卡包"
@@ -137,21 +137,31 @@ struct ContentView: View {
             pushTicketsToWatch()
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { handleShareImport() }
+            if phase == .active {
+                handleShareImport()
+                pushTicketsToWatch()
+            }
         }
-        .onChange(of: allTickets) { _, _ in
-            pushTicketsToWatch()
+        .onChange(of: activeWatchTickets) { _, snapshots in
+            WatchSyncService.shared.sync(tickets: snapshots)
         }
     }
 
     /// Pushes the active event tickets (upcoming first) to the paired Apple Watch
     /// over WatchConnectivity. Cards and archived items are excluded.
-    private func pushTicketsToWatch() {
-        let active = allTickets
+    private var activeWatchTickets: [WatchTicketSnapshot] {
+        allTickets
             .filter { !$0.isCard && !$0.isInArchive }
-            .sorted { ($0.eventDate ?? .distantFuture) < ($1.eventDate ?? .distantFuture) }
+            .sorted {
+                let a = $0.eventDate ?? .distantFuture
+                let b = $1.eventDate ?? .distantFuture
+                return a == b ? $0.id.uuidString < $1.id.uuidString : a < b
+            }
             .map(WatchTicketSnapshot.init)
-        WatchSyncService.shared.sync(tickets: active)
+    }
+
+    private func pushTicketsToWatch() {
+        WatchSyncService.shared.sync(tickets: activeWatchTickets)
     }
 
     private func handleShareImport() {

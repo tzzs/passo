@@ -1,8 +1,17 @@
 import XCTest
+import UIKit
 @testable import Passo
 
 /// TicketParser classification + field extraction (P1-1).
 final class TicketParserTests: XCTestCase {
+    func testGeneratedQRCodePreservesPayloadInImageAnalysis() throws {
+        let data = try XCTUnwrap(WatchBarcodeRenderer.pngData(value: "PASSO-QR-QA-123", format: "QR"))
+        let image = try XCTUnwrap(UIImage(data: data))
+        let result = try TicketParser.analyzeImage(image)
+        XCTAssertEqual(result.barcodeValue, "PASSO-QR-QA-123")
+        XCTAssertEqual(result.barcodeFormat, "QR")
+    }
+
     func testUnrecognizedImportFromCardWalletDoesNotExpireInSevenDays() {
         let card = TicketParser.parse(barcodeValue: "synthetic-123", ocrText: "", preferredType: .member)
         XCTAssertEqual(card.ticketType, .member)

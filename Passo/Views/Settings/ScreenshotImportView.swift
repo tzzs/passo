@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import PhotosUI
 import Vision
 import Photos
@@ -207,7 +208,10 @@ struct ScreenshotImportView: View {
                 targetSize: CGSize(width: 800, height: 800),
                 contentMode: .aspectFit,
                 options: options
-            ) { image, _ in
+            ) { image, info in
+                // Photos may deliver a degraded preview before the final image.
+                // A checked continuation can only be resumed once.
+                if info?[PHImageResultIsDegradedKey] as? Bool == true { return }
                 guard let image else {
                     continuation.resume(returning: nil)
                     return

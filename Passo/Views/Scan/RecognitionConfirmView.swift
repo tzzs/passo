@@ -200,7 +200,7 @@ struct RecognitionConfirmView: View {
                     .scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: 180)
                     .clipShape(RoundedRectangle(cornerRadius: AppSpacing.radiusCard))
-                    .accessibilityLabel("原始共享图片")
+                    .accessibilityLabel("原始导入图片")
             }
         }
         .padding(AppSpacing.md)

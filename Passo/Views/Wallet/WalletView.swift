@@ -143,6 +143,7 @@ struct WalletView: View {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(.secondary)
                         }
+                        .accessibilityLabel("清除搜索")
                     }
                 }
                 .padding(.horizontal, 12)
@@ -152,7 +153,7 @@ struct WalletView: View {
 
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        typeFilterChip(nil, label: "全部")
+                        typeFilterChip(nil, label: String(localized: "全部"))
                         ForEach(ticketTypeFilters, id: \.rawValue) { type in
                             typeFilterChip(type, label: type.displayName)
                         }
@@ -177,15 +178,16 @@ struct WalletView: View {
             withAnimation(.easeOut(duration: 0.2)) { typeFilter = type }
         } label: {
             Text(label)
-                .font(.system(size: 13, weight: .medium))
+                .font(.subheadline.weight(.medium))
                 .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .frame(minHeight: 44)
                 .background(isActive ? accent.opacity(0.15) : (isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.04)))
-                .foregroundStyle(isActive ? accent : (isDark ? .white.opacity(0.7) : .black.opacity(0.6)))
+                .foregroundStyle(isActive ? Color.primary : Color.secondary)
                 .overlay(Capsule().strokeBorder(isActive ? accent.opacity(0.4) : .clear, lineWidth: 1))
                 .clipShape(Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
     // "已归档 (N)" entry — pushes the unified archive (expired/used tickets + cards).
@@ -295,6 +297,7 @@ struct WalletView: View {
                             .shadow(color: Color.black.opacity(isDark ? 0.2 : 0.06), radius: 4, y: 1)
                     )
             }
+            .accessibilityLabel("导入票据")
             .accessibilityIdentifier("importMenu")
         }
         .padding(.horizontal, AppSpacing.md)
@@ -310,7 +313,7 @@ struct WalletView: View {
                     .frame(width: 6, height: 6)
                 Text(nextUpText)
                     .font(.system(size: 13))
-                    .foregroundStyle(isDark ? .white.opacity(0.5) : .black.opacity(0.4))
+                    .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, AppSpacing.md)
@@ -319,11 +322,11 @@ struct WalletView: View {
     }
 
     private var nextUpText: String {
-        guard let first = filteredTickets.first, !first.isUsed else { return "暂无即将到来的票据" }
+        guard let first = filteredTickets.first, !first.isUsed else { return String(localized: "暂无即将到来的票据") }
         if first.isToday && !first.eventTime.isEmpty {
-            return "下一场 · 今天 \(first.eventTime)"
+            return String(localized: "下一场 · 今天 \(first.eventTime)")
         }
-        return "下一场 · \(first.title)"
+        return String(localized: "下一场 · \(first.title)")
     }
 
     private var cardStack: some View {
@@ -362,6 +365,7 @@ struct WalletView: View {
                         swipeLabels(for: top)
                         if top.isUsed { usedStamp }
                     }
+                    .contentShape(Rectangle())
                     .offset(topCardOffset)
                     .rotationEffect(.degrees(Double(topCardOffset.width) / 22))
                     .gesture(swipeGesture(for: top))
@@ -411,13 +415,13 @@ struct WalletView: View {
     // MARK: - Timeline (全部 tab)
 
     private var allTimeline: some View {
-        VStack(spacing: 0) {
+        LazyVStack(spacing: 0) {
             countdownSection
                 .padding(.horizontal, AppSpacing.md)
                 .padding(.bottom, 16)
 
             let groups = dateGrouped(filteredTickets)
-            ForEach(groups, id: \.label) { group in
+            ForEach(groups) { group in
                 timelineDateSection(group)
                     .padding(.horizontal, AppSpacing.md)
             }
@@ -439,7 +443,7 @@ struct WalletView: View {
                     .frame(width: 7, height: 7)
                 Text("下一张")
                     .font(.system(size: 13))
-                    .foregroundStyle(isDark ? .white.opacity(0.5) : Color(hex: "#A8A39A"))
+                    .foregroundStyle(isDark ? .white.opacity(0.5) : Color(hex: "#625F59"))
                 Text(countdownString(to: date))
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                     .foregroundStyle(redAccent)
@@ -456,7 +460,7 @@ struct WalletView: View {
             HStack(spacing: 10) {
                 Text(group.label)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isDark ? .white.opacity(0.5) : Color(hex: "#8A857C"))
+                    .foregroundStyle(isDark ? .white.opacity(0.5) : Color(hex: "#625F59"))
                     .fixedSize()
                 Rectangle()
                     .fill(dividerColor)
@@ -488,7 +492,7 @@ struct WalletView: View {
     private func timelineTicketCard(_ ticket: Ticket) -> some View {
         let accent = ticket.ticketType.theme.accent
         let ink    = isDark ? Color.white.opacity(0.92) : Color(hex: "#111111")
-        let sub    = isDark ? Color.white.opacity(0.45) : Color(hex: "#A8A39A")
+        let sub    = isDark ? Color.white.opacity(0.75) : Color(hex: "#625F59")
         // Venue + structured seat/hall/quantity (电影=影厅/座位, 火车=车厢/座位…) on one line.
         let detail = [
             ticket.venue,
@@ -530,45 +534,39 @@ struct WalletView: View {
         // Border uses the ticket-type theme color (replaces the old accent spine + icon)
         .overlay(
             RoundedRectangle(cornerRadius: AppSpacing.radiusCard, style: .continuous)
-                .strokeBorder(accent.opacity(isDark ? 0.75 : 0.55), lineWidth: 1.5)
+                .strokeBorder(accent.opacity(isDark ? 0.6 : 0.35), lineWidth: 1)
         )
-        .shadow(color: accent.opacity(isDark ? 0 : 0.10), radius: 8, y: 3)
+        // Keep the accent as a semantic edge, not a glowing decoration.
     }
 
     // MARK: Timeline Helpers
 
     private struct TimelineDateGroup: Identifiable {
-        let id = UUID()
+        let id: Date?
         let label: String
         let tickets: [Ticket]
     }
 
     private func dateGrouped(_ tickets: [Ticket]) -> [TimelineDateGroup] {
         let cal = Calendar.current
-        let fmt = DateFormatter()
-        fmt.dateFormat = "M月 d日 EEEE"
-        fmt.locale = Locale(identifier: "zh_CN")
-
-        var order:   [String]          = []
-        var grouped: [String: [Ticket]] = [:]
-
+        var order: [Date?] = []
+        var grouped: [Date?: [Ticket]] = [:]
         for ticket in tickets {
-            let key: String
-            if let date = ticket.eventDate {
-                key = cal.isDateInToday(date) ? "今天" : fmt.string(from: date)
-            } else {
-                key = "日期待定"
-            }
-            if grouped[key] == nil {
-                order.append(key)
-                grouped[key] = []
-            }
-            grouped[key]!.append(ticket)
+            let key = ticket.eventDate.map { cal.startOfDay(for: $0) }
+            if grouped[key] == nil { order.append(key) }
+            grouped[key, default: []].append(ticket)
         }
-
         return order.compactMap { key in
             guard let t = grouped[key] else { return nil }
-            return TimelineDateGroup(label: key, tickets: t)
+            let label: String
+            if let date = key {
+                label = cal.isDateInToday(date)
+                    ? String(localized: "今天")
+                    : date.formatted(.dateTime.year().month().day().weekday())
+            } else {
+                label = String(localized: "日期待定")
+            }
+            return TimelineDateGroup(id: key, label: label, tickets: t)
         }
     }
 
@@ -756,6 +754,9 @@ struct WalletView: View {
             topCardOffset = CGSize(width: flyX, height: topCardOffset.height)
         } completion: {
             topCardOffset = .zero
+            ReminderService.cancelReminder(ticketID: ticket.id)
+            ticket.reminderEnabled = false
+            ticket.reminderDate = nil
             if direction == .right {
                 ticket.isUsed = true
                 ticket.archivedAt = Date()   // stamp entry time so the archive sorts newest-first

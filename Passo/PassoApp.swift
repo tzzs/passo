@@ -24,6 +24,19 @@ struct PassoApp: App {
     /// which is why Settings shows a "takes effect after restart" note.
     static func makeContainer() -> ModelContainer {
         #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-uitest-photo-qa") {
+            let folder = URL.applicationSupportDirectory.appending(path: "Passo/UITestPhoto")
+            do {
+                if ProcessInfo.processInfo.arguments.contains("-uitest-reset-photo-qa"),
+                   FileManager.default.fileExists(atPath: folder.path) {
+                    try FileManager.default.removeItem(at: folder)
+                }
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                return try ModelContainer(for: Ticket.self, configurations: ModelConfiguration(
+                    url: folder.appending(path: "UITest.store"), cloudKitDatabase: .none
+                ))
+            } catch { fatalError("Unable to create isolated photo store: \(error)") }
+        }
         if ProcessInfo.processInfo.arguments.contains("-uitest-system-share") {
             let folder = URL.applicationSupportDirectory.appending(path: "Passo/UITestSystemShare")
             do {
@@ -55,7 +68,9 @@ struct PassoApp: App {
                 return try ModelContainer(for: Ticket.self, configurations: configuration)
             } catch { fatalError("Unable to create isolated share fixture: \(error)") }
         }
-        if ProcessInfo.processInfo.arguments.contains("-uitest-empty") {
+        // Every ordinary UI test gets an isolated, fresh store, not the app's
+        // real/shared database. Special persistence fixtures above opt in to disk.
+        if ProcessInfo.processInfo.arguments.contains("-uitest") {
             do { return try ModelContainer(for: Ticket.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true)) }
             catch { fatalError("Unable to create isolated test store: \(error)") }
         }
@@ -133,6 +148,15 @@ struct PassoApp: App {
             for type in TicketType.allCases {
                 ctx.insert(Ticket.preview(type))
             }
+        }
+        if ProcessInfo.processInfo.arguments.contains("-uitest-reminder") {
+            let fixture = Ticket.preview(.movie)
+            fixture.title = "QA reminder fixture"
+            fixture.eventDate = Date(timeIntervalSinceNow: 3 * 86_400)
+            fixture.expiresAt = Date(timeIntervalSinceNow: 3 * 86_400 + 3600)
+            fixture.reminderEnabled = true
+            fixture.reminderDate = Date(timeIntervalSinceNow: 86_400)
+            ctx.insert(fixture)
         }
         // UI-test hook: guarantee a deterministic expired ticket so the renewal
         // flow can be exercised regardless of prior simulator state.
