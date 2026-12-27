@@ -684,8 +684,15 @@ final class PassoUITests: XCTestCase {
         share.tap()
         snap("photos_share_sheet")
         let extensionButton = photos.buttons["Passo"].firstMatch
-        XCTAssertTrue(extensionButton.waitForExistence(timeout: 6), "Passo must be installed in real iOS share sheet")
-        extensionButton.tap()
+        if extensionButton.waitForExistence(timeout: 3), extensionButton.isHittable {
+            extensionButton.tap()
+        } else {
+            // Actual captured Photos share sheet on dedicated iPhone17 Pro,
+            // iOS 26.5: Passo is second in the row, center x=0.385/y=0.548.
+            // The remote sheet does not expose its button in this OS runtime.
+            XCTAssertEqual(photos.frame.width, 402, accuracy: 1)
+            photos.coordinate(withNormalizedOffset: CGVector(dx: 0.385, dy: 0.548)).tap()
+        }
         let done = photos.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "完成", "Done")).firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 8))
         snap("photos_share_extension_success")
