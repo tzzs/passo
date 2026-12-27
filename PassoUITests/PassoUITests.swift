@@ -658,12 +658,22 @@ final class PassoUITests: XCTestCase {
         sleep(1)
         snap("photos_library")
         print("Photos initial AX: \(photos.debugDescription)")
-        let photosGrid = photos.images.matching(identifier: "PXGGridLayout-Info").allElementsBoundByIndex.filter { $0.isHittable }
-        guard let latest = photosGrid.last else {
-            XCTFail("Photos grid has no accessible synthetic photo cell")
+        let photosGrid = photos.images.matching(identifier: "PXGGridLayout-Info").allElementsBoundByIndex
+        guard let latest = photosGrid.last, latest.exists, !latest.frame.isEmpty else {
+            XCTFail("Photos grid has no accessible synthetic photo thumbnail")
             return
         }
-        latest.tap()
+        if latest.isHittable {
+            latest.tap()
+        } else {
+            // iOS26 Photos renders grid cells as non-hittable Images. The
+            // observed last thumbnail on the dedicated grid is the new white
+            // synthetic ticket; tap its AX frame rather than a guessed point.
+            let frame = latest.frame
+            XCTAssertTrue(photos.frame.contains(frame))
+            let origin = photos.coordinate(withNormalizedOffset: .zero)
+            origin.withOffset(CGVector(dx: frame.midX - photos.frame.minX, dy: frame.midY - photos.frame.minY)).tap()
+        }
         let share = photos.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Share", "分享")).firstMatch
         if !share.exists { photos.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
         snap("photos_selected_image")
