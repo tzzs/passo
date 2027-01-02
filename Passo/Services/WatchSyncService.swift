@@ -13,9 +13,8 @@ import CoreImage.CIFilterBuiltins
 ///
 /// Transfer strategy: the active set is encoded as `[TicketDTO]` and sent via
 /// `updateApplicationContext` — the system coalesces to the latest state, which
-/// is exactly the semantics we want ("here is the current list of tickets"). We
-/// additionally `transferUserInfo` so a Watch that is currently asleep still gets
-/// a queued, guaranteed delivery.
+/// is exactly the semantics we want ("here is the current list of tickets").
+/// Queued user-info snapshots could arrive out of order, so only context is sent.
 ///
 /// The DTO shape here is duplicated from `PassoWatch/TicketDTO.swift`; the two
 /// form the wire contract between the devices and must stay in sync.
@@ -25,6 +24,9 @@ final class WatchSyncService: NSObject, @unchecked Sendable {
 
     /// Wire key the payload is stored under — must match the Watch receiver.
     private static let payloadKey = "tickets"
+    private let queue = DispatchQueue(label: "passo.watch.sync")
+    private var lastData: Data?
+    private var lastTickets: [WatchTicketSnapshot]?
 
     private override init() {
         super.init()
@@ -41,16 +43,20 @@ final class WatchSyncService: NSObject, @unchecked Sendable {
     /// repeatedly; no-ops when WatchConnectivity is unsupported.
     func sync(tickets: [WatchTicketSnapshot]) {
         guard WCSession.isSupported() else { return }
-        guard let data = try? JSONEncoder().encode(tickets.map(\.dto)) else { return }
-        let payload = [Self.payloadKey: data]
-
-        let session = WCSession.default
-        // Latest-state-wins channel.
-        if session.activationState == .activated {
-            try? session.updateApplicationContext(payload)
+        queue.async {
+            if self.lastTickets != tickets {
+                guard let data = try? JSONEncoder().encode(tickets.map(\.dto)) else { return }
+                self.lastTickets = tickets
+                self.lastData = data
+            }
+            self.sendLatest()
         }
-        // Queued guaranteed delivery for an asleep Watch.
-        session.transferUserInfo(payload)
+    }
+
+    private func sendLatest() {
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isPaired, let data = lastData else { return }
+        try? session.updateApplicationContext([Self.payloadKey: data])
     }
 }
 
@@ -59,7 +65,9 @@ final class WatchSyncService: NSObject, @unchecked Sendable {
 extension WatchSyncService: WCSessionDelegate {
     func session(_ session: WCSession,
                  activationDidCompleteWith activationState: WCSessionActivationState,
-                 error: Error?) {}
+                 error: Error?) {
+        queue.async { self.sendLatest() }
+    }
 
     func sessionDidBecomeInactive(_ session: WCSession) {}
 
@@ -73,7 +81,7 @@ extension WatchSyncService: WCSessionDelegate {
 
 /// Sendable snapshot built on the MainActor from a `Ticket` before crossing into
 /// the sync service. Mirrors the Watch's `TicketDTO` fields.
-struct WatchTicketSnapshot: Sendable {
+struct WatchTicketSnapshot: Sendable, Equatable {
     let id: String
     let title: String
     let venue: String
@@ -82,7 +90,6 @@ struct WatchTicketSnapshot: Sendable {
     let barcodeValue: String
     let barcodeFormat: String
     let typeRaw: String
-    let barcodeImageData: Data?
 
     init(ticket: Ticket) {
         self.id = ticket.id.uuidString
@@ -93,10 +100,6 @@ struct WatchTicketSnapshot: Sendable {
         self.barcodeValue = ticket.barcodeValue
         self.barcodeFormat = ticket.barcodeFormat
         self.typeRaw = ticket.ticketTypeRaw
-        // Pre-render the barcode here on the phone; the Watch can't.
-        self.barcodeImageData = WatchBarcodeRenderer.pngData(
-            value: ticket.barcodeValue, format: ticket.barcodeFormat
-        )
     }
 
     /// The Codable wire representation. Field-for-field identical to
@@ -117,7 +120,7 @@ struct WatchTicketSnapshot: Sendable {
         DTO(id: id, title: title, venue: venue, eventTime: eventTime,
             eventDate: eventDate, barcodeValue: barcodeValue,
             barcodeFormat: barcodeFormat, typeRaw: typeRaw,
-            barcodeImageData: barcodeImageData)
+            barcodeImageData: WatchBarcodeRenderer.pngData(value: barcodeValue, format: barcodeFormat))
     }
 }
 
@@ -126,7 +129,7 @@ struct WatchTicketSnapshot: Sendable {
 /// Renders a ticket barcode to PNG on the iPhone so the Watch — which has no
 /// CoreImage — can display it directly. Mirrors the QR / Code128 handling in the
 /// app's `BarcodeImageView`.
-private enum WatchBarcodeRenderer {
+enum WatchBarcodeRenderer {
     // CIContext is documented as thread-safe; the type just isn't marked Sendable.
     nonisolated(unsafe) private static let ciContext = CIContext()
 
@@ -136,18 +139,26 @@ private enum WatchBarcodeRenderer {
 
         let output: CIImage?
         let scale: CGFloat
-        if format == "QR" || format == "DataMatrix" || format == "Aztec" {
+        if format == "QR" {
             let filter = CIFilter.qrCodeGenerator()
             filter.message = message
             filter.correctionLevel = "M"
             output = filter.outputImage
             scale = 10
-        } else {
+        } else if format == "Aztec" {
+            let filter = CIFilter.aztecCodeGenerator()
+            filter.message = message
+            output = filter.outputImage
+            scale = 10
+        } else if format == "Code128" {
             let filter = CIFilter.code128BarcodeGenerator()
             filter.message = message
             filter.quietSpace = 4
             output = filter.outputImage
             scale = 3
+        } else {
+            // Unsupported symbology must never be rendered as a different code.
+            return nil
         }
 
         guard let ciImage = output else { return nil }

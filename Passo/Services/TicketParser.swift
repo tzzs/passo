@@ -1,4 +1,5 @@
 import Foundation
+import CoreImage
 import ImageIO
 import Vision
 import UIKit
@@ -21,9 +22,10 @@ enum TicketParser {
 
     // MARK: - Main Entry Point
 
-    static func parse(barcodeValue: String, ocrText: String) -> Ticket {
+    static func parse(barcodeValue: String, ocrText: String, preferredType: TicketType? = nil) -> Ticket {
         let combined = "\(barcodeValue) \(ocrText)"
-        let type = classifyType(from: combined)
+        let detectedType = classifyType(from: combined)
+        let type = detectedType == .generic ? (preferredType ?? detectedType) : detectedType
 
         var ticket = Ticket(
             ticketType: type,
@@ -34,7 +36,7 @@ enum TicketParser {
         extractFields(from: ocrText, into: &ticket, type: type)
         // F5: fill expiresAt using default rules so views display it correctly from the start
         if ticket.expiresAt == nil {
-            ticket.expiresAt = Ticket.defaultExpiry(for: type, eventDate: ticket.eventDate)
+            ticket.expiresAt = Ticket.defaultExpiry(for: type, eventDate: ticket.eventDate, now: ticket.importedAt)
         }
         return ticket
     }
@@ -45,24 +47,23 @@ enum TicketParser {
     static func runOCR(on image: UIImage) async -> String {
         guard let cgImage = image.cgImage else { return "" }
 
-        return await withCheckedContinuation { continuation in
-            let request = VNRecognizeTextRequest { request, _ in
-                let lines = (request.results as? [VNRecognizedTextObservation] ?? [])
-                    .compactMap { $0.topCandidates(1).first?.string }
-                // Keep line breaks: extractTitle() relies on per-line splitting.
-                continuation.resume(returning: lines.joined(separator: "\n"))
-            }
-            request.recognitionLevel = .accurate
-            request.recognitionLanguages = ["zh-Hans", "en-US"]
-            request.usesLanguageCorrection = true
+        // Vision is synchronous here. Reading the request results after
+        // perform avoids a continuation that can hang if Vision throws before
+        // invoking its completion handler.
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.recognitionLanguages = ["zh-Hans", "en-US"]
+        request.usesLanguageCorrection = true
 
-            let handler = VNImageRequestHandler(
-                cgImage: cgImage,
-                orientation: cgImagePropertyOrientation(from: image.imageOrientation),
-                options: [:]
-            )
-            try? handler.perform([request])
-        }
+        let handler = VNImageRequestHandler(
+            cgImage: cgImage,
+            orientation: cgImagePropertyOrientation(from: image.imageOrientation),
+            options: [:]
+        )
+        do { try handler.perform([request]) } catch { return "" }
+        return (request.results ?? [])
+            .compactMap { $0.topCandidates(1).first?.string }
+            .joined(separator: "\n")
     }
 
     /// Run barcode detection and OCR on a still image.
@@ -90,10 +91,21 @@ enum TicketParser {
         ocrReq.recognitionLanguages = ["zh-Hans", "en-US"]
         ocrReq.usesLanguageCorrection = usesLanguageCorrection
 
-        try handler.perform([barcodeReq, ocrReq])
+        // Independent Vision failures must not discard the other result.
+        try? handler.perform([barcodeReq])
+        let ocrHandler = VNImageRequestHandler(cgImage: cgImage,
+            orientation: cgImagePropertyOrientation(from: image.imageOrientation), options: [:])
+        try? ocrHandler.perform([ocrReq])
 
         let barcode = barcodeReq.results?.first
-        let barcodeValue = barcode?.payloadStringValue ?? ""
+        let fallbackQR = barcode?.payloadStringValue == nil
+            ? CIDetector(ofType: CIDetectorTypeQRCode, context: CIContext(),
+                         options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])?
+                .features(in: CIImage(cgImage: cgImage),
+                           options: [CIDetectorImageOrientation: NSNumber(value: cgImagePropertyOrientation(from: image.imageOrientation).rawValue)])
+                .compactMap { ($0 as? CIQRCodeFeature)?.messageString }.first
+            : nil
+        let barcodeValue = barcode?.payloadStringValue ?? fallbackQR ?? ""
         // Keep line breaks: extractTitle() relies on per-line splitting.
         let ocrText = (ocrReq.results ?? [])
             .compactMap { $0.topCandidates(1).first?.string }
@@ -101,7 +113,7 @@ enum TicketParser {
 
         return ImageAnalysisResult(
             barcodeValue: barcodeValue,
-            barcodeFormat: barcodeFormatString(for: barcode?.symbology),
+            barcodeFormat: fallbackQR == nil ? barcodeFormatString(for: barcode?.symbology) : "QR",
             ocrText: ocrText
         )
     }
@@ -122,7 +134,7 @@ enum TicketParser {
     }
 
     private static var supportedBarcodeSymbologies: [VNBarcodeSymbology] {
-        [.qr, .dataMatrix, .aztec, .code128, .ean13, .itf14, .code39]
+        [.qr, .dataMatrix, .aztec, .code128, .ean13, .ean8, .itf14, .code39]
     }
 
     private static func cgImagePropertyOrientation(from orientation: UIImage.Orientation) -> CGImagePropertyOrientation {
@@ -170,7 +182,7 @@ enum TicketParser {
         ticket.title    = extractTitle(from: text, type: type)
         ticket.venue    = extractVenue(from: text, type: type)
         ticket.eventTime = extractTime(from: text)
-        ticket.eventDate = parseEventDate(from: text)
+        ticket.eventDate = Ticket.eventTimestamp(day: parseEventDate(from: text), time: ticket.eventTime)
         ticket.seatInfo  = extractSeatInfo(from: text, type: type)
 
         switch type {
@@ -181,21 +193,24 @@ enum TicketParser {
             ticket.routeDuration    = route.duration
             ticket.arrivalTime      = route.arrival
             ticket.extraField1Label = "车厢"
-            ticket.extraField1Value = extractPattern(#"(\d+)车"#, in: text) ?? ""
+            ticket.extraField1Value = trainCar(from: text) ?? ""
             ticket.extraField2Label = "座位"
-            ticket.extraField2Value = extractPattern(#"(\d+[A-F])"#, in: text) ?? ""
+            ticket.extraField2Value = recognizedSeat(from: text, type: .train) ?? ""
 
         case .movie:
             ticket.extraField1Label = "影厅"
-            ticket.extraField1Value = extractPattern(#"(IMAX\s*\d+|[\d]+厅|[A-Z]厅)"#, in: text) ?? ""
+            ticket.extraField1Value = firstLineMatch([
+                #"(?<![A-Za-z0-9])(IMAX[ \t]*\d{1,3})(?![A-Za-z0-9-])"#,
+                #"(?<![A-Za-z0-9])(\d{1,3}厅|[A-Z]厅)(?![A-Za-z0-9])"#
+            ], in: text) ?? ""
             ticket.extraField2Label = "座位"
-            ticket.extraField2Value = extractPattern(#"([A-Z]\s*排?\s*[\d]+\s*座?)"#, in: text) ?? ""
+            ticket.extraField2Value = ticket.seatInfo
 
         case .concert:
             ticket.extraField1Label = "区域"
             ticket.extraField1Value = extractPattern(#"([A-Z]区|内场|看台\s*\d*)"#, in: text) ?? ""
             ticket.extraField2Label = "座位"
-            ticket.extraField2Value = extractPattern(#"(\d+排\s*\d+号)"#, in: text) ?? ""
+            ticket.extraField2Value = ticket.seatInfo
 
         case .member:
             ticket.memberLevel  = extractPattern(#"(★?\s*(?:Gold|Silver|Diamond|金|银|钻石)[卡级]?)"#, in: text) ?? ""
@@ -295,14 +310,56 @@ enum TicketParser {
     private static func extractSeatInfo(from text: String, type: TicketType) -> String {
         switch type {
         case .train:
-            let car  = extractPattern(#"(\d+车)"#, in: text) ?? ""
-            let seat = extractPattern(#"(\d+[A-F]座?)"#, in: text) ?? ""
+            let car = trainCar(from: text).map { "\($0)车" } ?? ""
+            let seat = recognizedSeat(from: text, type: .train) ?? ""
             return [car, seat].filter { !$0.isEmpty }.joined(separator: " · ")
         case .movie, .concert:
-            return extractPattern(#"([A-Z]\s*排?\s*\d+\s*[号座]?)"#, in: text) ?? ""
+            return recognizedSeat(from: text, type: type) ?? ""
         default:
             return ""
         }
+    }
+
+    /// Seat evidence is always line-local and token-bounded. Never treat a
+    /// word ending in a letter plus a date/year on the next line as a seat.
+    /// The same recognition result drives both the overview and detail field.
+    static func recognizedSeat(from text: String, type: TicketType) -> String? {
+        if type == .train {
+            return firstLineMatch([
+                #"(?<![A-Za-z0-9])(?:Seats?(?![A-Za-z])|座位号?|座席)[ \t]*[:：#]?[ \t]*(\d{1,3}[A-F])(?:[ \t]*座)?(?![A-Za-z0-9])"#,
+                #"(?<![A-Za-z0-9])(\d{1,3}[A-F])[ \t]*座(?![A-Za-z0-9])"#,
+                #"^[ \t]*(\d{1,3}[A-F])[ \t]*$"#
+            ], in: text)
+        }
+        // Generic is used only for the model's evidence policy; parser does
+        // not populate a seat for a generic ticket on its own.
+        guard type == .movie || type == .concert || type == .generic else { return nil }
+        return firstLineMatch([
+            #"(?<![A-Za-z0-9])((?:[A-Z]{1,2}|\d{1,3})[ \t]*排[ \t]*\d{1,3}(?:[ \t]*[号座])?)(?![A-Za-z0-9-])"#,
+            #"(?<![A-Za-z0-9])(Row[ \t]+(?:[A-Z]{1,2}|\d{1,3})[ \t]*[,·-]?[ \t]*Seat[ \t]+\d{1,3}[A-Z]?)(?![A-Za-z0-9-])"#,
+            #"(?<![A-Za-z0-9])(?:Seats?(?![A-Za-z])|座位|座席|座号)[ \t]*[:：#]?[ \t]*((?:[A-Z]{1,2}[ \t]*\d{1,3}|\d{1,3}[A-Z]?))(?![A-Za-z0-9-])"#,
+            #"(?<![A-Za-z0-9])([A-Z][ \t]*\d{1,3}[ \t]*[座号])(?![A-Za-z0-9])"#,
+            #"^[ \t]*([A-Z][ \t]*\d{1,3})[ \t]*$"#
+        ], in: text)
+    }
+
+    private static func trainCar(from text: String) -> String? {
+        firstLineMatch([
+            #"(?<![A-Za-z0-9])(\d{1,2})[ \t]*车(?:厢)?(?![A-Za-z0-9])"#,
+            #"(?<![A-Za-z0-9])(?:Car(?![A-Za-z])|车厢)[ \t]*[:：#]?[ \t]*(\d{1,2})(?![A-Za-z0-9])"#
+        ], in: text)
+    }
+
+    private static func firstLineMatch(_ patterns: [String], in text: String) -> String? {
+        let lines = text.components(separatedBy: .newlines)
+        // Prefer explicit labeled evidence before falling back to a standalone
+        // seat token, regardless of OCR line order.
+        for pattern in patterns {
+            for line in lines {
+                if let value = extractPattern(pattern, in: line) { return value }
+            }
+        }
+        return nil
     }
 
     private static func extractTrainRoute(from text: String) -> (origin: String, destination: String, duration: String, arrival: String) {

@@ -1,6 +1,7 @@
 import UIKit
 import Social
 import ImageIO
+import CoreImage
 import Vision
 import UniformTypeIdentifiers
 
@@ -11,13 +12,19 @@ import UniformTypeIdentifiers
 final class ShareViewController: UIViewController {
 
     private let appGroupID = "group.com.passo.app"
-    private let passoURL   = URL(string: "passo://import")!
+    private var didStart = false
 
     // MARK: Lifecycle
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = UIColor.systemBackground
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !didStart else { return }
+        didStart = true
         extractAndProcess()
     }
 
@@ -74,45 +81,51 @@ final class ShareViewController: UIViewController {
             return
         }
 
-        let handler = VNImageRequestHandler(
-            cgImage: cgImage,
-            orientation: cgImagePropertyOrientation(from: image.imageOrientation),
-            options: [:]
-        )
-
+        let orientation = cgImagePropertyOrientation(from: image.imageOrientation)
         let barcodeReq = VNDetectBarcodesRequest()
-        barcodeReq.symbologies = [.qr, .dataMatrix, .aztec, .code128, .ean13, .itf14, .code39]
+        barcodeReq.symbologies = [.qr, .dataMatrix, .aztec, .code128, .ean13, .ean8, .itf14, .code39]
 
         let ocrReq = VNRecognizeTextRequest()
         ocrReq.recognitionLevel = .accurate
         ocrReq.recognitionLanguages = ["zh-Hans", "en-US"]
         ocrReq.usesLanguageCorrection = true
 
-        try? handler.perform([barcodeReq, ocrReq])
+        // Vision capabilities can fail independently (especially in a share
+        // extension/simulator). Do not discard the image or a successful
+        // barcode because OCR alone failed.
+        let barcodeHandler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation, options: [:])
+        try? barcodeHandler.perform([barcodeReq])
+        let ocrHandler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation, options: [:])
+        try? ocrHandler.perform([ocrReq])
 
-        let barcode = barcodeReq.results?.first
-        let barcodeValue = barcode?.payloadStringValue ?? ""
-        let barcodeFormat = barcodeFormatString(for: barcode?.symbology)
-        // Keep line breaks: TicketParser.extractTitle() relies on per-line splitting.
-        let ocrText = (ocrReq.results as? [VNRecognizedTextObservation] ?? [])
+        let detected = barcodeReq.results?.first
+        let fallbackQR = detected?.payloadStringValue == nil
+            ? CIDetector(ofType: CIDetectorTypeQRCode, context: CIContext(),
+                         options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])?
+                .features(in: CIImage(cgImage: cgImage),
+                           options: [CIDetectorImageOrientation: NSNumber(value: orientation.rawValue)])
+                .compactMap { ($0 as? CIQRCodeFeature)?.messageString }.first
+            : nil
+        let barcodeValue = detected?.payloadStringValue ?? fallbackQR ?? ""
+        let barcodeFormat = barcodeFormatString(for: detected?.symbology)
+        let ocrText = (ocrReq.results ?? [])
             .compactMap { $0.topCandidates(1).first?.string }
             .joined(separator: "\n")
 
-        // Save thumbnail to App Group container so main app can read it
+        // Keep image and recognition data in a single atomic queue item.
         let thumbData = image.preparingThumbnail(of: CGSize(width: 400, height: 400))?.jpegData(compressionQuality: 0.75)
-        if let thumbData,
-           let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupID) {
-            let thumbURL = container.appendingPathComponent("pending_thumb.jpg")
-            try? thumbData.write(to: thumbURL)
-        }
-
-        handOff(barcodeValue: barcodeValue, barcodeFormat: barcodeFormat, ocrText: ocrText)
+        let recognitionImage = LocalRecognitionImage.makeData(from: image)
+        handOff(barcodeValue: barcodeValue, barcodeFormat: barcodeFormat, ocrText: ocrText,
+                thumbnailData: thumbData, recognitionImageData: recognitionImage)
     }
 
     // MARK: - Hand-Off
 
-    private func handOff(barcodeValue: String, barcodeFormat: String, ocrText: String) {
-        guard !barcodeValue.isEmpty || ocrText.count > 10 else {
+    private func handOff(barcodeValue: String, barcodeFormat: String, ocrText: String,
+                         thumbnailData: Data? = nil, recognitionImageData: Data? = nil) {
+        let thumbnail = thumbnailData.flatMap { !$0.isEmpty && $0.count <= ShareQueueBounds.maxThumbnailBytes ? $0 : nil }
+        let recognitionImage = recognitionImageData.flatMap { LocalRecognitionImage.isValid($0) ? $0 : nil }
+        guard !barcodeValue.isEmpty || ocrText.count > 10 || thumbnail != nil || recognitionImage != nil else {
             cancel(message: "未识别到票据信息")
             return
         }
@@ -125,19 +138,47 @@ final class ShareViewController: UIViewController {
             return
         }
 
-        let payload: [String: String] = ["barcode": barcodeValue, "format": barcodeFormat, "ocr": ocrText]
-        let payloadURL = container.appendingPathComponent("pending_import.json")
+        var payload: [String: String] = ["barcode": barcodeValue, "format": barcodeFormat, "ocr": ocrText]
+        if let thumbnail { payload["thumbnail"] = thumbnail.base64EncodedString() }
+        // Keep transient inference data in the same atomic record, tied to one
+        // import UUID. Acknowledging save/discard removes the entire image too.
+        if let recognitionImage {
+            payload["recognitionImage"] = recognitionImage.base64EncodedString()
+        }
+        let queue = container.appendingPathComponent("pending_imports", isDirectory: true)
+        let payloadURL = queue.appendingPathComponent("\(Int64(Date().timeIntervalSince1970 * 1000))-\(UUID().uuidString).json")
         do {
-            let data = try JSONSerialization.data(withJSONObject: payload)
-            try data.write(to: payloadURL)
+            try FileManager.default.createDirectory(at: queue, withIntermediateDirectories: true)
+            var data = try JSONSerialization.data(withJSONObject: payload)
+            if data.count > ShareQueueBounds.maxPayloadBytes,
+               !barcodeValue.isEmpty || ocrText.count > 10 || thumbnail != nil {
+                // Retain the existing recognition evidence if the optional image
+                // would make this record too large for the bounded queue reader.
+                payload.removeValue(forKey: "recognitionImage")
+                data = try JSONSerialization.data(withJSONObject: payload)
+            }
+            guard data.count <= ShareQueueBounds.maxPayloadBytes else {
+                cancel(message: "导入数据过大，请缩小图片后重试。")
+                return
+            }
+            try data.write(to: payloadURL, options: .atomic)
         } catch {
             cancel(message: "保存导入数据失败：\(error.localizedDescription)")
             return
         }
 
-        // Open main app via custom URL scheme
-        _ = extensionContext?.open(passoURL, completionHandler: nil)
-        extensionContext?.completeRequest(returningItems: [], completionHandler: nil)
+        // The iOS Share extension point does not promise to foreground the
+        // containing app. Show truthful success after the durable write and ask
+        // the user to return manually; no unsupported URL-opening attempt.
+        let alert = UIAlertController(
+            title: String(localized: "已保存待导入票据"),
+            message: String(localized: "请打开 Passo 查看并确认票据信息。"),
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: String(localized: "完成"), style: .default) { [weak self] _ in
+            self?.extensionContext?.completeRequest(returningItems: [], completionHandler: nil)
+        })
+        present(alert, animated: true)
     }
 
     private func cancel(message: String) {

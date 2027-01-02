@@ -8,6 +8,7 @@ import PassKit
 /// Design reference: HiFiConfirm in hifi-screens.jsx
 struct RecognitionConfirmView: View {
     @Environment(\.dismiss)      private var dismiss
+    @ObservedObject private var achievements = AchievementService.shared
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme)  private var colorScheme
 
@@ -17,6 +18,18 @@ struct RecognitionConfirmView: View {
     /// `.edit` = editing an already-saved ticket (single 保存 button, no gates).
     enum Mode { case confirm, edit }
     var mode: Mode = .confirm
+    var originalTicket: Ticket?
+    var importEvidence: LocalTicketEvidence?
+    /// Called only after a successful save or explicit discard of a shared item.
+    var onShareResolved: (() -> Void)?
+    var shareNeedsManualInput = false
+    @State private var showDiscardShare = false
+    @State private var didPersistTicket = false
+    @State private var initialTiming: Timing?
+    @State private var hasTriedIntelligence = false
+    @State private var isRefining = false
+    @State private var refinementChangedFields = false
+    @State private var refinementTask: Task<TicketFieldSuggestion?, Never>?
 
     @AppStorage("signingNodePreference") private var nodeRaw = NodePreference.auto.rawValue
     @AppStorage("isPro") private var isPro = false
@@ -38,6 +51,11 @@ struct RecognitionConfirmView: View {
 
     /// Which import path to resume after the user acknowledges a duplicate.
     private enum PendingAction { case wallet, saveOnly }
+    private struct Timing {
+        let date: Date?
+        let type: TicketType
+        let expiry: Date?
+    }
 
     private var nodePreference: NodePreference { NodePreference(rawValue: nodeRaw) ?? .auto }
 
@@ -45,34 +63,28 @@ struct RecognitionConfirmView: View {
     private var theme: TicketTheme { ticket.ticketType.theme }
 
     var body: some View {
-        GeometryReader { proxy in
-            ZStack(alignment: .top) {
-                background.ignoresSafeArea()
-
-                ScrollView(.vertical, showsIndicators: false) {
-                    VStack(spacing: 0) {
-                        Color.clear
-                            .frame(height: AppSpacing.xl + AppSpacing.lg)
-                        navigationBar(topInset: proxy.safeAreaInsets.top)
-                        ticketPreview
-                            .padding(.top, AppSpacing.md)
-                        editableFieldsCard
-                            .padding(.top, AppSpacing.md)
-                    }
-                    .padding(.bottom, bottomControlReserve(bottomInset: proxy.safeAreaInsets.bottom))
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-
-                if showAddedToast { successToast }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .ignoresSafeArea(.container, edges: .all)
-            .overlay(alignment: .bottom) {
-                addToWalletButton(bottomInset: proxy.safeAreaInsets.bottom)
+        Group {
+            if mode == .confirm, importEvidence != nil, LocalTicketIntelligence.isAvailable {
+                editorContent
+                    .disabled(isRefining)
+                    .overlay { refinementOverlay }
+                    .task { await refineImportIfPossible() }
+                    .onDisappear { skipRefinement() }
+            } else {
+                // Keep the normal editor hierarchy identical on unsupported
+                // devices and in manual / edit flows. No inference UI attached.
+                editorContent
             }
         }
-        .ignoresSafeArea(.container, edges: .all)
         .toolbar(.hidden, for: .navigationBar)
+        .onAppear {
+            if initialTiming == nil {
+                initialTiming = Timing(date: ticket.eventDate, type: ticket.ticketType, expiry: ticket.expiresAt)
+            }
+        }
+        .sheet(isPresented: $showAddFieldSheet) {
+            addFieldSheet
+        }
         .sheet(isPresented: $showWalletSheet) {
             if let data = pkpassData {
                 WalletPresenter(passData: data) {
@@ -109,10 +121,105 @@ struct RecognitionConfirmView: View {
         }, message: {
             Text("票夹里已有一张条码、日期、场馆都相同的票据。")
         })
+        .alert("丢弃这次导入？", isPresented: $showDiscardShare) {
+            Button("丢弃", role: .destructive) {
+                onShareResolved?()
+                dismiss()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("待确认的共享内容将被移除。")
+        }
         .sheet(isPresented: $showProGate) {
             ProUpgradeSheet()
                 .environmentObject(StoreService.shared)
         }
+    }
+
+    private var editorContent: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .top) {
+                background.ignoresSafeArea()
+
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        Color.clear
+                            .frame(height: AppSpacing.xl + AppSpacing.lg)
+                        navigationBar(topInset: proxy.safeAreaInsets.top)
+                        if shareNeedsManualInput && !refinementChangedFields { manualRecognitionNotice }
+                        if refinementChangedFields {
+                            Label("本机智能识别已补充建议，请核对后保存。", systemImage: "sparkles")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .padding(AppSpacing.md)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .accessibilityIdentifier("localIntelligenceSuggestions")
+                        }
+                        ticketPreview
+                            .padding(.top, AppSpacing.md)
+                        editableFieldsCard
+                            .padding(.top, AppSpacing.md)
+                    }
+                    .padding(.bottom, bottomControlReserve(bottomInset: proxy.safeAreaInsets.bottom))
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+
+                if showAddedToast { successToast }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .ignoresSafeArea(.container, edges: .all)
+            .overlay(alignment: .bottom) {
+                addToWalletButton(bottomInset: proxy.safeAreaInsets.bottom)
+            }
+        }
+        .ignoresSafeArea(.container, edges: .all)
+    }
+
+    @ViewBuilder
+    private var refinementOverlay: some View {
+        if isRefining {
+            VStack(spacing: AppSpacing.md) {
+                ProgressView()
+                Text("正在本机智能识别…").font(.headline)
+                Text("图片与文字不会发送到外部 AI 服务。")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Button("使用基础识别结果") { skipRefinement() }
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("skipLocalIntelligence")
+            }
+            .padding(AppSpacing.lg)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AppSpacing.radiusCard))
+            .padding(AppSpacing.lg)
+            .accessibilityIdentifier("localIntelligenceProgress")
+        }
+    }
+
+    private func refineImportIfPossible() async {
+        guard mode == .confirm, !hasTriedIntelligence,
+              let evidence = importEvidence, LocalTicketIntelligence.canAnalyze(evidence) else { return }
+        hasTriedIntelligence = true
+        isRefining = true
+        let worker = Task { await LocalTicketIntelligence.suggestion(for: evidence) }
+        refinementTask = worker
+        let result = await worker.value
+        guard !Task.isCancelled, isRefining else { return }
+        if let result {
+            let originalType = ticket.ticketType
+            let originalDate = ticket.eventDate
+            refinementChangedFields = LocalTicketIntelligence.apply(result, to: ticket, evidence: evidence, allowImageOnlySuggestions: true)
+            ticket.reconcileRecognitionExpiry(previousType: originalType, previousDate: originalDate)
+            initialTiming = Timing(date: ticket.eventDate, type: ticket.ticketType, expiry: ticket.expiresAt)
+        }
+        refinementTask = nil
+        isRefining = false
+    }
+
+    private func skipRefinement() {
+        refinementTask?.cancel()
+        refinementTask = nil
+        isRefining = false
     }
 
     // MARK: Background
@@ -149,17 +256,51 @@ struct RecognitionConfirmView: View {
                         .foregroundStyle(isDark ? .white : .black)
                 )
             }
+            .accessibilityLabel("返回")
+            .accessibilityIdentifier("recognitionBack")
+            .disabled(isSigning || didPersistTicket)
             Spacer()
             Text(mode == .edit ? "编辑票据" : "确认信息")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(isDark ? .white : .black)
                 .accessibilityIdentifier(mode == .edit ? "editTicketTitle" : "confirmInfoTitle")
             Spacer()
-            Color.clear.frame(width: 44)
+            if onShareResolved != nil {
+                GlassPillButton(isDark: isDark, action: { showDiscardShare = true }) {
+                    AnyView(Image(systemName: "trash").foregroundStyle(.red))
+                }
+                .accessibilityLabel("丢弃导入")
+                .accessibilityIdentifier("discardShareImport")
+                .disabled(isSigning || didPersistTicket)
+            } else {
+                Color.clear.frame(width: 44)
+            }
         }
         .padding(.horizontal, AppSpacing.md)
         .padding(.top, boundedTopInset + AppSpacing.sm)
         .padding(.bottom, AppSpacing.sm)
+    }
+
+    /// Retain a partially recognized picture so the user can transcribe it
+    /// rather than presenting an unrecognized item as a valid parsed ticket.
+    private var manualRecognitionNotice: some View {
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Label("未识别到票据信息，请手动填写。", systemImage: "exclamationmark.triangle")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("manualRecognitionNotice")
+            if let data = ticket.thumbnailData, let image = UIImage(data: data) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: .infinity, maxHeight: 180)
+                    .clipShape(RoundedRectangle(cornerRadius: AppSpacing.radiusCard))
+                    .accessibilityLabel("原始导入图片")
+            }
+        }
+        .padding(AppSpacing.md)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: AppSpacing.radiusCard))
+        .padding(.horizontal, AppSpacing.md)
     }
 
     // MARK: Ticket Preview (compact)
@@ -191,18 +332,51 @@ struct RecognitionConfirmView: View {
             fieldRow(systemIcon: "clock",             label: "时间",      value: $ticket.eventTime)
             Divider().padding(.horizontal, AppSpacing.md)
             fieldRow(systemIcon: "chair.lounge",      label: "座位",      value: $ticket.seatInfo)
+            Divider().padding(.horizontal, AppSpacing.md)
+            fieldRow(systemIcon: "barcode",           label: "条码内容",  value: $ticket.barcodeValue)
+            typeSpecificFields
 
             Divider().padding(.horizontal, AppSpacing.md)
             tagsRow
             Divider().padding(.horizontal, AppSpacing.md)
 
-            // Add custom field
+            // Existing parsed/custom values remain editable. Empty parser
+            // default labels do not consume one of the two custom slots.
+            if !ticket.extraField1Label.isEmpty {
+                fieldRow(systemIcon: "textformat", label: ticket.extraField1Label, value: $ticket.extraField1Value)
+                Divider().padding(.horizontal, AppSpacing.md)
+            }
+            if !ticket.extraField2Label.isEmpty {
+                fieldRow(systemIcon: "textformat", label: ticket.extraField2Label, value: $ticket.extraField2Value)
+                Divider().padding(.horizontal, AppSpacing.md)
+            }
             addFieldRow
         }
         .background(Color(uiColor: isDark ? .secondarySystemBackground : .systemBackground))
         .clipShape(RoundedRectangle(cornerRadius: AppSpacing.radiusCard))
         .shadow(color: .black.opacity(0.06), radius: 12, y: 4)
         .padding(.horizontal, AppSpacing.md)
+    }
+
+    @ViewBuilder
+    private var typeSpecificFields: some View {
+        switch ticket.ticketType {
+        case .train:
+            Divider().padding(.horizontal, AppSpacing.md)
+            fieldRow(systemIcon: "train.side.front.car", label: "出发站", value: $ticket.routeOrigin)
+            fieldRow(systemIcon: "mappin.and.ellipse", label: "到达站", value: $ticket.routeDestination)
+            fieldRow(systemIcon: "clock", label: "到达时间", value: $ticket.arrivalTime)
+            fieldRow(systemIcon: "clock.arrow.circlepath", label: "行程时长", value: $ticket.routeDuration)
+        case .member:
+            Divider().padding(.horizontal, AppSpacing.md)
+            fieldRow(systemIcon: "star", label: "会员等级", value: $ticket.memberLevel)
+            fieldRow(systemIcon: "number", label: "会员积分", value: $ticket.memberPoints)
+        case .scenic:
+            Divider().padding(.horizontal, AppSpacing.md)
+            fieldRow(systemIcon: "clock", label: "入场时段", value: $ticket.admissionWindow)
+        case .movie, .concert, .generic:
+            EmptyView()
+        }
     }
 
     private var typeSelector: some View {
@@ -253,28 +427,23 @@ struct RecognitionConfirmView: View {
     }
 
     private var dateRow: some View {
-        HStack(spacing: 12) {
-            iconTile("calendar")
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text("日期")
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                DatePicker(
-                    "",
-                    selection: Binding(
-                        get: { ticket.eventDate ?? Date() },
-                        set: { ticket.eventDate = $0 }
-                    ),
-                    displayedComponents: .date
-                )
-                .labelsHidden()
-                .datePickerStyle(.compact)
-                .font(.system(size: 16, weight: .medium))
-                .environment(\.locale, Locale(identifier: "zh_CN"))
+        VStack(alignment: .leading, spacing: AppSpacing.sm) {
+            Toggle(isOn: Binding(
+                get: { ticket.eventDate != nil },
+                set: { ticket.eventDate = $0 ? Date() : nil }
+            )) {
+                Label("设置日期", systemImage: "calendar")
+                    .font(.subheadline)
             }
-
-            Spacer()
+            .accessibilityIdentifier("recognitionDateToggle")
+            if let date = ticket.eventDate {
+                DatePicker("日期", selection: Binding(
+                    get: { ticket.eventDate ?? date },
+                    set: { ticket.eventDate = $0 }
+                ), displayedComponents: .date)
+                .datePickerStyle(.compact)
+                .font(.subheadline)
+            }
         }
         .padding(.horizontal, AppSpacing.md)
         .padding(.vertical, 10)
@@ -300,7 +469,7 @@ struct RecognitionConfirmView: View {
                 Text(label)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
-                TextField(label, text: value)
+                TextField(LocalizedStringKey(label), text: value)
                     .font(.system(size: 16, weight: .medium))
             }
 
@@ -332,19 +501,17 @@ struct RecognitionConfirmView: View {
                     .foregroundStyle(theme.accent)
                 Spacer()
                 // Show slot availability
-                let usedSlots = (ticket.extraField1Label.isEmpty ? 0 : 1) +
-                                (ticket.extraField2Label.isEmpty ? 0 : 1)
+                let usedSlots = ticket.usedExtraFieldCount
                 Text("\(usedSlots)/2")
                     .font(.system(size: 12))
                     .foregroundStyle(.tertiary)
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(ticket.usedExtraFieldCount >= 2)
         .padding(.horizontal, AppSpacing.md)
         .padding(.vertical, 12)
-        .sheet(isPresented: $showAddFieldSheet) {
-            addFieldSheet
-        }
     }
 
     private var addFieldSheet: some View {
@@ -463,15 +630,7 @@ struct RecognitionConfirmView: View {
     }
 
     private func commitCustomField() {
-        // Fill the first empty extra-field slot; show no-op if both occupied
-        if ticket.extraField1Label.isEmpty {
-            ticket.extraField1Label = newFieldLabel
-            ticket.extraField1Value = newFieldValue
-        } else if ticket.extraField2Label.isEmpty {
-            ticket.extraField2Label = newFieldLabel
-            ticket.extraField2Value = newFieldValue
-        }
-        // If both slots full, silently ignore — UI shows "2/2" hint
+        ticket.addExtraField(label: newFieldLabel, value: newFieldValue)
     }
 
     // MARK: Add to Wallet Button
@@ -508,7 +667,7 @@ struct RecognitionConfirmView: View {
                 .clipShape(RoundedRectangle(cornerRadius: AppSpacing.radiusButton))
                 .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
             }
-            .disabled(isSigning)
+            .disabled(isSigning || didPersistTicket)
 
             // Save-only path — useful when signing server is unavailable
             Button {
@@ -518,7 +677,7 @@ struct RecognitionConfirmView: View {
                     .font(.system(size: 14))
                     .foregroundStyle(.secondary)
             }
-            .disabled(isSigning)
+            .disabled(isSigning || didPersistTicket)
         }
         .padding(.horizontal, AppSpacing.lg)
         .padding(.top, AppSpacing.sm)
@@ -580,23 +739,18 @@ struct RecognitionConfirmView: View {
     // MARK: Actions
 
     private var isAtFreeLimit: Bool {
-        StoreService.isAtFreeImportLimit(isPro: isPro, tickets: allTickets)
+        StoreService.isAtFreeImportLimit(isPro: isPro, tickets: allTickets, history: achievements.ledger.events)
     }
 
     /// An already-saved ticket matching this one on barcode + date + venue.
     /// Requires a barcode — without one we can't tell imports apart, so we
     /// never block. nil means "no duplicate, safe to save".
     private var duplicateTicket: Ticket? {
-        guard !ticket.barcodeValue.isEmpty else { return nil }
-        return allTickets.first {
-            $0.persistentModelID != ticket.persistentModelID
-                && $0.barcodeValue == ticket.barcodeValue
-                && $0.eventDate == ticket.eventDate
-                && $0.venue == ticket.venue
-        }
+        ticket.duplicate(in: allTickets)
     }
 
     private func addToWallet() async {
+        normalizeEventDate()
         guard !isAtFreeLimit else {
             showProGate = true
             return
@@ -630,6 +784,7 @@ struct RecognitionConfirmView: View {
     }
 
     private func saveTicketOnly() {
+        normalizeEventDate()
         guard !isAtFreeLimit else { showProGate = true; return }
         // Stop at a duplicate unless the user already acknowledged it.
         if pendingAfterDuplicate == nil, duplicateTicket != nil {
@@ -644,6 +799,7 @@ struct RecognitionConfirmView: View {
     /// Persist locally + toast + dismiss, with no gate checks. Used by the
     /// save-only button (after gating) and by the signing-failure fallback.
     private func performSaveOnly() {
+        normalizeEventDate()
         guard persistTicket(addedToWallet: false) else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         withAnimation { showAddedToast = true }
@@ -653,17 +809,34 @@ struct RecognitionConfirmView: View {
         }
     }
 
-    /// Edit mode: the @Bindable ticket is already persisted, so its fields are
-    /// mutated live — just flush the context and dismiss.
+    /// Apply the independent draft only after explicit confirmation.
     private func saveEdits() {
+        guard let originalTicket else { return }
+        let previous = originalTicket.makeEditDraft()
+        normalizeEventDate()
+        originalTicket.applyEditableFields(from: ticket)
+        originalTicket.expiresAt = ticket.expiresAt
         do {
             try modelContext.save()
+            if originalTicket.isCard { AchievementService.shared.record([.cardCreated], ticket: originalTicket) }
         } catch {
+            originalTicket.applyEditableFields(from: previous)
+            originalTicket.expiresAt = previous.expiresAt
             saveError = "保存失败：\(error.localizedDescription)"
             return
         }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         dismiss()
+    }
+
+    private func normalizeEventDate() {
+        let initial = initialTiming ?? Timing(date: ticket.eventDate, type: ticket.ticketType, expiry: ticket.expiresAt)
+        let normalized = Ticket.eventTimestamp(day: ticket.eventDate, time: ticket.eventTime)
+        let hadDerivedExpiry = initial.date != nil && initial.expiry == Ticket.defaultExpiry(for: initial.type, eventDate: initial.date)
+        ticket.eventDate = normalized
+        if hadDerivedExpiry || (mode == .confirm && ticket.expiresAt == nil && normalized != nil) {
+            ticket.expiresAt = Ticket.defaultExpiry(for: ticket.ticketType, eventDate: normalized)
+        }
     }
 
     private func onPassAdded() {
@@ -687,6 +860,7 @@ struct RecognitionConfirmView: View {
     /// avoid showing a misleading success toast.
     @discardableResult
     private func persistTicket(addedToWallet: Bool) -> Bool {
+        guard !didPersistTicket else { return false }
         ticket.isAddedToWallet = addedToWallet
         // Insert only if the ticket has no persistent model ID yet
         if ticket.persistentModelID.storeIdentifier == nil {
@@ -694,10 +868,32 @@ struct RecognitionConfirmView: View {
         }
         do {
             try modelContext.save()
+            didPersistTicket = true
+            onShareResolved?()
+            var kinds: [AchievementEvent.Kind] = [.ticketImported]
+            if ticket.isCard { kinds.append(.cardCreated) }
+            if addedToWallet { kinds.append(.walletAdded) }
+            AchievementService.shared.record(kinds, ticket: ticket)
             return true
         } catch {
+            // Keep the uncommitted shared payload for retry; do not acknowledge.
             saveError = "保存失败：\(error.localizedDescription)"
             return false
         }
+    }
+}
+
+/// Keeps one detached draft for the full lifetime of the editor presentation.
+struct RecognitionEditSheet: View {
+    let original: Ticket
+    @State private var draft: Ticket
+
+    init(ticket: Ticket) {
+        original = ticket
+        _draft = State(initialValue: ticket.makeEditDraft())
+    }
+
+    var body: some View {
+        RecognitionConfirmView(ticket: draft, mode: .edit, originalTicket: original)
     }
 }

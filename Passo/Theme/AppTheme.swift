@@ -12,12 +12,12 @@ enum TicketType: String, CaseIterable, Codable {
 
     var displayName: String {
         switch self {
-        case .movie:   return "电影"
-        case .concert: return "演出"
-        case .train:   return "高铁"
-        case .member:  return "会员"
-        case .scenic:  return "景点"
-        case .generic: return "通用"
+        case .movie:   return String(localized: "电影")
+        case .concert: return String(localized: "演出")
+        case .train:   return String(localized: "高铁")
+        case .member:  return String(localized: "会员")
+        case .scenic:  return String(localized: "景点")
+        case .generic: return String(localized: "通用")
         }
     }
 

@@ -8,15 +8,7 @@
       "extra-files": [
         {
           "type": "generic",
-          "path": "project.yml"
-        },
-        {
-          "type": "generic",
-          "path": "Passo/Info.plist"
-        },
-        {
-          "type": "generic",
-          "path": "PassoShareExtension/Info.plist"
+          "path": "Config/Version.xcconfig"
         }
       ]
     }

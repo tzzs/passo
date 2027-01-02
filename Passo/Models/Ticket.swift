@@ -156,6 +156,78 @@ extension Ticket {
         set { ticketTypeRaw = newValue.rawValue }
     }
 
+    /// Two persisted extra-value slots. OCR may supply a default label with
+    /// no recognized value: such a slot is still available for manual entry.
+    var usedExtraFieldCount: Int {
+        (extraField1Value.isEmpty ? 0 : 1) + (extraField2Value.isEmpty ? 0 : 1)
+    }
+
+    /// A manual custom field can replace only an empty-value slot; never
+    /// overwrite a recognized or user-entered value.
+    @discardableResult
+    func addExtraField(label: String, value: String) -> Bool {
+        let label = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !label.isEmpty, !value.isEmpty else { return false }
+        if extraField1Value.isEmpty {
+            extraField1Label = label
+            extraField1Value = value
+            return true
+        }
+        if extraField2Value.isEmpty {
+            extraField2Label = label
+            extraField2Value = value
+            return true
+        }
+        return false
+    }
+
+    /// Identifies likely duplicate imports, never treating an empty barcode
+    /// as unique identity. Caller may explicitly override the warning.
+    func duplicate(in tickets: [Ticket]) -> Ticket? {
+        guard !barcodeValue.isEmpty else { return nil }
+        return tickets.first {
+            $0.id != id && $0.barcodeValue == barcodeValue
+                && $0.eventDate == eventDate && $0.venue == venue
+        }
+    }
+
+    /// An editor owns an unsaved copy, so dismissing it cannot autosave
+    /// partial changes into the live SwiftData ticket.
+    func makeEditDraft() -> Ticket {
+        let draft = Ticket()
+        draft.applyEditableFields(from: self)
+        draft.thumbnailData = thumbnailData
+        draft.expiresAt = expiresAt
+        draft.notes = notes
+        return draft
+    }
+
+    /// Copy only the fields offered by the recognition editor. Identity,
+    /// provenance, archived state, Wallet membership and expiry are independent.
+    func applyEditableFields(from draft: Ticket) {
+        title = draft.title
+        venue = draft.venue
+        ticketTypeRaw = draft.ticketTypeRaw
+        eventDate = draft.eventDate
+        eventTime = draft.eventTime
+        seatInfo = draft.seatInfo
+        extraField1Label = draft.extraField1Label
+        extraField1Value = draft.extraField1Value
+        extraField2Label = draft.extraField2Label
+        extraField2Value = draft.extraField2Value
+        barcodeValue = draft.barcodeValue
+        barcodeFormat = draft.barcodeFormat
+        routeOrigin = draft.routeOrigin
+        routeDestination = draft.routeDestination
+        routeDuration = draft.routeDuration
+        arrivalTime = draft.arrivalTime
+        memberLevel = draft.memberLevel
+        memberPoints = draft.memberPoints
+        admissionWindow = draft.admissionWindow
+        tagsJSON = draft.tagsJSON
+    }
+
     var isExpired: Bool {
         guard let exp = expiresAt else { return false }
         return exp < Date()
@@ -300,10 +372,23 @@ extension Ticket {
             .min { ($0.eventDate ?? .distantFuture) < ($1.eventDate ?? .distantFuture) }
     }
 
+    /// Combine the calendar day and OCR/user-entered wall-clock time so
+    /// countdown, reminder and expiry use the same instant as the displayed text.
+    static func eventTimestamp(day: Date?, time: String, calendar: Calendar = .current) -> Date? {
+        guard let day else { return nil }
+        let parts = time.trimmingCharacters(in: .whitespacesAndNewlines).split(separator: ":")
+        guard parts.count == 2, let hour = Int(parts[0]), let minute = Int(parts[1]),
+              (0...23).contains(hour), (0...59).contains(minute),
+              let combined = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: day),
+              calendar.isDate(combined, inSameDayAs: day) else { return day }
+        return combined
+    }
+
     // Default expiry rules per ticket type (spec §4.4)
-    static func defaultExpiry(for type: TicketType, eventDate: Date?) -> Date? {
+    static func defaultExpiry(for type: TicketType, eventDate: Date?, now: Date = Date()) -> Date? {
+        if type == .member { return nil }
         guard let base = eventDate else {
-            return Calendar.current.date(byAdding: .day, value: 7, to: Date())
+            return Calendar.current.date(byAdding: .day, value: 7, to: now)
         }
         switch type {
         case .movie:   return Calendar.current.date(byAdding: .hour, value: 1, to: base)
@@ -313,6 +398,24 @@ extension Ticket {
         case .member:  return nil
         case .generic: return Calendar.current.date(byAdding: .day, value: 7, to: base)
         }
+    }
+
+    /// Fresh recognition may correct a previously missing day or generic type.
+    /// Only recompute a parser-derived validity window, never a custom expiry.
+    func reconcileRecognitionExpiry(previousType: TicketType, previousDate: Date?) {
+        guard previousType != ticketType || previousDate != eventDate else { return }
+        let previousDefault = Self.defaultExpiry(for: previousType, eventDate: previousDate, now: importedAt)
+        let wasDerived: Bool
+        switch (expiresAt, previousDefault) {
+        case (nil, nil): wasDerived = true
+        case (.some(let actual), .some(let expected)):
+            // New parser drafts anchor date-less expiry to importedAt, so
+            // matching the original default is deterministic down to the instant.
+            wasDerived = actual == expected
+        default: wasDerived = false
+        }
+        guard wasDerived else { return }
+        expiresAt = Self.defaultExpiry(for: ticketType, eventDate: eventDate, now: importedAt)
     }
 
     // MARK: Preview fixtures (one per ticket type)

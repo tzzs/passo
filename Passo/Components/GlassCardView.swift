@@ -107,53 +107,52 @@ struct GlassPillButton: View {
 
 // MARK: - Glass Segmented Control
 
-/// Horizontal segmented control with glass background.
-/// Used in WalletView (今天 / 即将 / 全部).
+/// The selector owns its animation. Changing a filter must not animate the
+/// wallet's entire outgoing/incoming content through the binding transaction.
 struct GlassSegmentedControl: View {
     let items: [String]
     @Binding var selectedIndex: Int
     let isDark: Bool
+    @Namespace private var selectionNamespace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(items.indices, id: \.self) { i in
+                let isSelected = selectedIndex == i
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        selectedIndex = i
-                    }
+                    guard !isSelected else { return }
+                    selectedIndex = i
                 } label: {
-                    Text(items[i])
-                        .font(.system(size: 14, weight: .medium))
+                    Text(LocalizedStringKey(items[i]))
+                        .font(.subheadline.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .padding(.horizontal, 8)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                        .background(
-                            selectedIndex == i
-                                ? (isDark ? Color.white.opacity(0.18) : Color.white.opacity(0.85))
-                                : Color.clear
-                        )
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                        .foregroundStyle(
-                            isDark ? Color.white : Color.black
-                        )
-                        .opacity(selectedIndex == i ? 1 : 0.6)
-                        .shadow(
-                            color: .black.opacity(selectedIndex == i ? 0.15 : 0),
-                            radius: 4, y: 1
-                        )
+                        .frame(minHeight: 44)
+                        .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.72))
+                        .background {
+                            if isSelected {
+                                Capsule()
+                                    .fill(isDark ? Color.white.opacity(0.22) : Color.white)
+                                    .shadow(color: .black.opacity(isDark ? 0.12 : 0.09), radius: 2, y: 1)
+                                    .matchedGeometryEffect(id: "selection", in: selectionNamespace)
+                            }
+                        }
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("segment.\(items[i])")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(3)
-        .background(
-            RoundedRectangle(cornerRadius: 10)
-                .fill(isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.05))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(Color.white.opacity(isDark ? 0.08 : 0.3), lineWidth: 1)
-                )
-        )
+        .background {
+            Capsule()
+                .fill(isDark ? Color.white.opacity(0.09) : Color(uiColor: .tertiarySystemFill))
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: selectedIndex)
     }
 }
 
@@ -161,6 +160,7 @@ struct GlassSegmentedControl: View {
 
 /// Small pill badge showing ticket type + emoji.
 struct TicketTypeBadge: View {
+    @Environment(\.colorScheme) private var colorScheme
     let type: TicketType
 
     var body: some View {
@@ -177,7 +177,7 @@ struct TicketTypeBadge: View {
             Capsule()
                 .strokeBorder(type.theme.accent.opacity(0.34), lineWidth: 1)
         )
-        .foregroundStyle(type.theme.accent)
+        .foregroundStyle(colorScheme == .dark ? type.theme.accent : Color.primary)
         .clipShape(Capsule())
     }
 }

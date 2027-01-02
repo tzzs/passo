@@ -10,11 +10,13 @@ import SwiftData
 /// Expired cards leave here for the unified archive; soon-to-expire cards are flagged.
 struct CardWalletView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Query(sort: \Ticket.importedAt, order: .reverse) private var tickets: [Ticket]
 
     let onScanTapped:  () -> Void
     let onPhotoTapped: () -> Void
+    let onManualTapped: () -> Void
 
     @State private var selectedTicket: Ticket?
     /// The card currently expanded to show its barcode (nil = all collapsed).
@@ -51,7 +53,7 @@ struct CardWalletView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(hex: isDark ? "#0E0E10" : "#F4F1EA").ignoresSafeArea()
+                (isDark ? Color(hex: "#0E0E10") : Color(uiColor: .systemGroupedBackground)).ignoresSafeArea()
 
                 ScrollView {
                     VStack(spacing: 0) {
@@ -90,7 +92,7 @@ struct CardWalletView: View {
                     if expandedID == card.id {
                         selectedTicket = card                       // 2nd tap → detail
                     } else {
-                        withAnimation(AppAnimation.cardAppear) {     // 1st tap → expand
+                        withAnimation(reduceMotion ? nil : AppAnimation.cardAppear) {     // 1st tap → expand
                             expandedID = card.id
                         }
                     }
@@ -247,6 +249,7 @@ struct CardWalletView: View {
             Menu {
                 Button { onPhotoTapped() } label: { Label("从相册导入", systemImage: "photo.on.rectangle") }
                 Button { onScanTapped() }  label: { Label("扫描条码",   systemImage: "viewfinder") }
+                Button { onManualTapped() } label: { Label("手动新建", systemImage: "square.and.pencil") }
             } label: {
                 Image(systemName: "plus")
                     .font(.system(size: 17, weight: .semibold))
@@ -258,6 +261,8 @@ struct CardWalletView: View {
                             .overlay(Circle().strokeBorder(Color.white.opacity(isDark ? 0.15 : 0.4), lineWidth: 1))
                     )
             }
+            .accessibilityLabel("导入卡片")
+            .accessibilityIdentifier("cardImportMenu")
         }
         .padding(.horizontal, AppSpacing.md)
         .padding(.top, 8)
@@ -331,6 +336,6 @@ struct CardWalletView: View {
         card.title = name
         container.mainContext.insert(card)
     }
-    return CardWalletView(onScanTapped: {}, onPhotoTapped: {})
+    return CardWalletView(onScanTapped: {}, onPhotoTapped: {}, onManualTapped: {})
         .modelContainer(container)
 }

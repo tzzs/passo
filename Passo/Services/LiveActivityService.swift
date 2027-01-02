@@ -23,11 +23,12 @@ enum LiveActivityService {
     @discardableResult
     static func start(for ticket: Ticket) -> Bool {
         guard isAvailable else { return false }
-        guard !ticket.isCard, let eventDate = ticket.eventDate, eventDate > Date() else {
+        guard !ticket.isCard, !ticket.isInArchive, let eventDate = ticket.eventDate, eventDate > Date() else {
             return false
         }
 
         let attributes = TicketActivityAttributes(
+            ticketID: ticket.id,
             title: ticket.title.isEmpty ? "票据" : ticket.title,
             venue: ticket.venue,
             typeRaw: ticket.ticketTypeRaw,
@@ -62,7 +63,16 @@ enum LiveActivityService {
 
     /// Whether any ticket Live Activity is currently running — drives the
     /// start/stop toggle in the detail view.
-    static var hasActiveActivity: Bool {
-        !Activity<TicketActivityAttributes>.activities.isEmpty
+    static func hasActiveActivity(for ticketID: UUID) -> Bool {
+        Activity<TicketActivityAttributes>.activities.contains { $0.attributes.ticketID == ticketID }
+    }
+
+    static func end(for ticketID: UUID) {
+        Task.detached {
+            let activities = Activity<TicketActivityAttributes>.activities
+            for activity in activities where activity.attributes.ticketID == ticketID {
+                await activity.end(nil, dismissalPolicy: .immediate)
+            }
+        }
     }
 }

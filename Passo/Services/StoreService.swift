@@ -69,7 +69,9 @@ final class StoreService: ObservableObject {
     func restore() async {
         isLoading = true
         defer { isLoading = false }
-        try? await AppStore.sync()
+        purchaseError = nil
+        do { try await AppStore.sync() }
+        catch { purchaseError = error.localizedDescription }
         await refreshEntitlements()
     }
 
@@ -79,7 +81,7 @@ final class StoreService: ObservableObject {
         var ids: Set<String> = []
         for await result in Transaction.currentEntitlements {
             guard case .verified(let tx) = result else { continue }
-            if !tx.isUpgraded { ids.insert(tx.productID) }
+            if !tx.isUpgraded, tx.revocationDate == nil, Self.productIDs.contains(tx.productID) { ids.insert(tx.productID) }
         }
         purchasedIDs = ids
         syncProStatus()
@@ -95,9 +97,8 @@ final class StoreService: ObservableObject {
         Task { @MainActor [weak self] in
             for await result in Transaction.updates {
                 guard case .verified(let tx) = result else { continue }
-                self?.purchasedIDs.insert(tx.productID)
-                self?.syncProStatus()
                 await tx.finish()
+                await self?.refreshEntitlements()
             }
         }
     }
@@ -112,15 +113,20 @@ extension StoreService {
     /// Imports still available this calendar month (`.max` when Pro).
     /// Pure + `nonisolated` so every import entry point shares one definition
     /// and the rule stays unit-testable without MainActor friction.
-    nonisolated static func remainingFreeImports(isPro: Bool, tickets: [Ticket], now: Date = Date()) -> Int {
+    nonisolated static func remainingFreeImports(isPro: Bool, tickets: [Ticket], history: [AchievementEvent] = [], now: Date = Date()) -> Int {
         guard !isPro else { return .max }
         let cal = Calendar.current
         let startOfMonth = cal.date(from: cal.dateComponents([.year, .month], from: now)) ?? now
-        let usedThisMonth = tickets.filter { $0.importedAt >= startOfMonth }.count
-        return max(0, freeMonthlyImportLimit - usedThisMonth)
+        let liveIDs = tickets.filter { $0.importedAt >= startOfMonth && $0.importedAt <= now }.map(\.id)
+        let historyIDs = history.filter {
+            $0.kind == .ticketImported && $0.createdAt >= startOfMonth && $0.createdAt <= now
+        }.map(\.ticketID)
+        // Union avoids double counting live rows; history preserves imports after
+        // deletion. Existing ledgers already record imports and backfill old rows.
+        return max(0, freeMonthlyImportLimit - Set(liveIDs + historyIDs).count)
     }
 
-    nonisolated static func isAtFreeImportLimit(isPro: Bool, tickets: [Ticket], now: Date = Date()) -> Bool {
-        remainingFreeImports(isPro: isPro, tickets: tickets, now: now) <= 0
+    nonisolated static func isAtFreeImportLimit(isPro: Bool, tickets: [Ticket], history: [AchievementEvent] = [], now: Date = Date()) -> Bool {
+        remainingFreeImports(isPro: isPro, tickets: tickets, history: history, now: now) <= 0
     }
 }

@@ -360,3 +360,7 @@ First version does not include:
 - Marketing attribution.
 
 These are tracked as future work above, not forgotten scope.
+
+## Implementation status (2026-12-27)
+
+The initial local-only implementation uses an atomic Codable event ledger in the app's Application Support directory, separate from the shared ticket database so the Widget schema remains unchanged. It includes all 18 definitions, a five-level score, idempotent historical backfill, event deduplication, the Settings center, and live unlock banners. It intentionally does not sync or track marketing data. The new unit and UI tests require the normal iOS test runner for full release verification; local independent ledger checks are not a substitute for device tests. CloudKit reconciliation, Apple signing, and real share-sheet/Wallet interaction remain launch acceptance tasks.

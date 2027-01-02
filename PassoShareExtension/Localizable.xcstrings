@@ -1,0 +1,36 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "已保存待导入票据": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved for import"
+          }
+        }
+      }
+    },
+    "请打开 Passo 查看并确认票据信息。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Passo to review and confirm your ticket."
+          }
+        }
+      }
+    },
+    "完成": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Done"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

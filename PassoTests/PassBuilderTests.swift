@@ -23,6 +23,18 @@ final class PassBuilderTests: XCTestCase {
         XCTAssertTrue(json["barcodes"] is [[String: Any]])
     }
 
+    func testUnsupportedBarcodeCannotSilentlyBecomeQR() throws {
+        for format in ["DataMatrix", "EAN13", "Code39", "unknown"] {
+            XCTAssertThrowsError(try buildJSON(Ticket(ticketType: .generic, barcodeValue: "ABC", barcodeFormat: format)))
+            XCTAssertNil(WatchBarcodeRenderer.pngData(value: "ABC", format: format))
+        }
+        let json = try buildJSON(Ticket(ticketType: .generic, barcodeValue: "中文", barcodeFormat: "Aztec"))
+        let code = try XCTUnwrap(json["barcode"] as? [String: Any])
+        XCTAssertEqual(code["format"] as? String, "PKBarcodeFormatAztec")
+        XCTAssertEqual(code["messageEncoding"] as? String, "utf-8")
+        XCTAssertNotNil(WatchBarcodeRenderer.pngData(value: "ABC", format: "Aztec"))
+    }
+
     func testEmptyBarcodeOmitsBarcodeKeys() throws {
         let t = Ticket(ticketType: .movie, barcodeValue: "")
         let json = try buildJSON(t)
@@ -52,5 +64,20 @@ final class PassBuilderTests: XCTestCase {
         XCTAssertNotNil(json["labelColor"] as? String)
         // member → storeCard style
         XCTAssertNotNil(json["storeCard"])
+    }
+
+    func testMembershipExpiryWithoutEventDateAndExplicitNoExpiry() throws {
+        let expiry = Date(timeIntervalSince1970: 1_900_000_000)
+        let membership = Ticket(ticketType: .member, expiresAt: expiry)
+        XCTAssertEqual(try buildJSON(membership)["expirationDate"] as? String, ISO8601DateFormatter().string(from: expiry))
+        let noExpiry = Ticket(ticketType: .generic, eventDate: expiry)
+        XCTAssertNil(try buildJSON(noExpiry)["expirationDate"])
+    }
+
+    func testSigningRejectsMissingConfigurationAndNonPassResponse() throws {
+        XCTAssertThrowsError(try SigningService.validateConfiguration(team: "", passType: "pass.com.passo.ticket"))
+        XCTAssertThrowsError(try SigningService.validateConfiguration(team: "$(DEVELOPMENT_TEAM)", passType: "pass.com.passo.ticket"))
+        XCTAssertNoThrow(try SigningService.validateConfiguration(team: "FAKETEAM", passType: "pass.com.passo.ticket"))
+        XCTAssertThrowsError(try SigningService.validatePassData(Data("<html>not a pass</html>".utf8), serial: "serial", passType: "pass.com.passo.ticket"))
     }
 }

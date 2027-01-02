@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import UIKit
 import PassKit
 @preconcurrency import MapKit
@@ -73,6 +74,7 @@ struct PassDetailMapTarget {
 struct PassDetailView: View {
     @Environment(\.dismiss)     private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Environment(\.modelContext) private var modelContext
 
@@ -84,6 +86,7 @@ struct PassDetailView: View {
     @State private var mapCoordinate: CLLocationCoordinate2D?
     @State private var reminderEnabled: Bool = false
     @State private var scheduledReminderDate: Date?
+    @State private var isSchedulingReminder = false
     @State private var showEditNotes = false
     @State private var showDeleteConfirm = false
     @State private var showEditTicket = false
@@ -96,6 +99,7 @@ struct PassDetailView: View {
     @AppStorage("signingNodePreference") private var nodeRaw = NodePreference.auto.rawValue
     @State private var isSigningWallet = false
     @State private var walletSigningError: String?
+    @State private var mutationError: String?
     @State private var pkpassData: Data?
     @State private var showWalletSheet = false
 
@@ -129,18 +133,19 @@ struct PassDetailView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .statusBarHidden(false)
         .task {
             reminderEnabled = ticket.reminderEnabled
             editingNotes = ticket.notes
-            scheduledReminderDate = ReminderService.reminderDate(for: TicketSnapshot(ticket: ticket))
+            scheduledReminderDate = ticket.reminderDate
             await loadMapSnapshot()
             // F2: sync isAddedToWallet with actual PKPassLibrary state
             syncWalletStatus()
-            liveActivityRunning = LiveActivityService.hasActiveActivity
+            liveActivityRunning = LiveActivityService.hasActiveActivity(for: ticket.id)
         }
         .fullScreenCover(isPresented: $showEditTicket) {
-            RecognitionConfirmView(ticket: ticket, mode: .edit)
+            RecognitionEditSheet(ticket: ticket)
         }
         .sheet(item: $expiryEditDraft) { draft in
             ExpiryEditorSheet(
@@ -153,15 +158,16 @@ struct PassDetailView: View {
         .sheet(isPresented: $showRenewal) {
             RenewalSheet(ticket: ticket) { newDate in
                 ticket.renew(until: newDate)
-                try? modelContext.save()
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                if saveMutation() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
             }
         }
         .sheet(isPresented: $showWalletSheet) {
             if let data = pkpassData {
                 WalletPresenter(passData: data) {
                     ticket.isAddedToWallet = true
-                    try? modelContext.save()
+                    if (try? modelContext.save()) != nil {
+                        AchievementService.shared.record([.walletAdded], ticket: ticket)
+                    }
                     showWalletSheet = false
                 } onCancelled: {
                     showWalletSheet = false
@@ -174,21 +180,27 @@ struct PassDetailView: View {
         }, message: {
             Text(walletSigningError ?? "")
         })
+        .alert("保存失败", isPresented: Binding(get: { mutationError != nil }, set: { if !$0 { mutationError = nil } })) {
+            Button("确定") { mutationError = nil }
+        } message: { Text(mutationError ?? "") }
         .alert("编辑备注", isPresented: $showEditNotes) {
             TextField("备注内容", text: $editingNotes, axis: .vertical)
                 .lineLimit(3...6)
             Button("保存") {
                 ticket.notes = editingNotes
-                try? modelContext.save()
+                _ = saveMutation()
             }
             Button("取消", role: .cancel) {}
         }
         .confirmationDialog("确认删除", isPresented: $showDeleteConfirm, titleVisibility: .visible) {
             Button("删除票据", role: .destructive) {
-                ReminderService.cancelReminder(ticketID: ticket.id)
+                let id = ticket.id
                 modelContext.delete(ticket)
-                try? modelContext.save()
-                dismiss()
+                if saveMutation() {
+                    ReminderService.cancelReminder(ticketID: id)
+                    LiveActivityService.end(for: id)
+                    dismiss()
+                }
             }
             Button("取消", role: .cancel) {}
         } message: {
@@ -214,9 +226,14 @@ struct PassDetailView: View {
     }
 
     private func archiveTicket() {
+        ticket.reminderEnabled = false
+        ticket.reminderDate = nil
         ticket.isArchived = true
         ticket.archivedAt = Date()
-        try? modelContext.save()
+        guard saveMutation() else { return }
+        ReminderService.cancelReminder(ticketID: ticket.id)
+        LiveActivityService.end(for: ticket.id)
+        AchievementService.shared.record([.ticketArchived], ticket: ticket)
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         dismiss()
     }
@@ -225,8 +242,16 @@ struct PassDetailView: View {
         ticket.isArchived = false
         ticket.isUsed     = false
         ticket.archivedAt = nil
-        try? modelContext.save()
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        if saveMutation() { UINotificationFeedbackGenerator().notificationOccurred(.success) }
+    }
+
+    private func saveMutation() -> Bool {
+        do { try modelContext.save(); return true }
+        catch {
+            modelContext.rollback()
+            mutationError = error.localizedDescription
+            return false
+        }
     }
 
     // MARK: Live Activity
@@ -246,19 +271,18 @@ struct PassDetailView: View {
     }
 
     private func stopLiveActivity() {
-        LiveActivityService.endAll()
+        LiveActivityService.end(for: ticket.id)
         liveActivityRunning = false
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
     private func syncWalletStatus() {
         guard let serial = ticket.passSerialNumber else { return }
-        let typeID = "pass.com.passo.ticket"
+        guard PKPassLibrary.isPassLibraryAvailable() else { return }
         let library = PKPassLibrary()
-        guard let pass = library.passes().first(where: {
-            $0.serialNumber == serial && $0.passTypeIdentifier == typeID
-        }) else { return }
-        let inLibrary = library.containsPass(pass)
+        let inLibrary = library.passes().contains {
+            $0.serialNumber == serial && $0.passTypeIdentifier == SigningService.passTypeIdentifier
+        }
         if ticket.isAddedToWallet != inLibrary {
             ticket.isAddedToWallet = inLibrary
             try? modelContext.save()
@@ -316,7 +340,7 @@ struct PassDetailView: View {
                     .opacity(0.1)
                     .offset(x: 30, y: 60)
             )
-            .animation(AppAnimation.themeChange, value: ticket.ticketType.rawValue)
+            .animation(reduceMotion ? nil : AppAnimation.themeChange, value: ticket.ticketType.rawValue)
             Spacer()
         }
     }
@@ -394,6 +418,9 @@ struct PassDetailView: View {
                     .frame(width: 44, height: 44)          // HIG 44pt hit target
                     .contentShape(Circle())
             }
+            .disabled(isSchedulingReminder)
+            .accessibilityLabel("更多操作")
+            .accessibilityIdentifier("detailMoreMenu")
         }
         .padding(.horizontal, hPad)
         .padding(.top, 8)
@@ -410,14 +437,16 @@ struct PassDetailView: View {
                 .background(
                     GeometryReader { geo in
                         Color.clear.onAppear { cardHeight = geo.size.height }
+                            .onChange(of: geo.size.height) { _, height in cardHeight = height }
                     }
                 )
                 .rotation3DEffect(
-                    .degrees(isFlipped ? 180 : 0),
+                    .degrees(isFlipped && !reduceMotion ? 180 : 0),
                     axis: (x: 0, y: 1, z: 0),
                     perspective: 0.4
                 )
                 .opacity(isFlipped ? 0 : 1)
+                .accessibilityHidden(isFlipped)
 
             // Back face — explicit height pins it to the front face measurement.
             cardBackFace
@@ -427,19 +456,23 @@ struct PassDetailView: View {
                     maxHeight: cardHeight > 0 ? cardHeight : nil
                 )
                 .rotation3DEffect(
-                    .degrees(isFlipped ? 0 : -180),
+                    .degrees(isFlipped || reduceMotion ? 0 : -180),
                     axis: (x: 0, y: 1, z: 0),
                     perspective: 0.4
                 )
                 .opacity(isFlipped ? 1 : 0)
+                .accessibilityHidden(!isFlipped)
         }
-        .animation(AppAnimation.cardFlip, value: isFlipped)
+        .animation(reduceMotion ? nil : AppAnimation.cardFlip, value: isFlipped)
         .padding(.horizontal, hPad)
         .padding(.bottom, 4)
-        .onTapGesture {
-            isFlipped.toggle()
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        }
+        .onTapGesture { flipCard() }
+        .accessibilityAction(named: Text("翻转票据")) { flipCard() }
+    }
+
+    private func flipCard() {
+        isFlipped.toggle()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
     }
 
     private var cardBackFace: some View {
@@ -640,6 +673,7 @@ struct PassDetailView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(isSchedulingReminder)
         .accessibilityIdentifier("detailExpiryRow")
         .accessibilityLabel("编辑过期时间")
     }
@@ -768,34 +802,59 @@ struct PassDetailView: View {
 
             Spacer()
 
-            Toggle("", isOn: $reminderEnabled)
-                .labelsHidden()
-                .tint(theme.accent)
-                .onChange(of: reminderEnabled) { _, enabled in
+            Toggle("提醒", isOn: Binding(
+                get: { reminderEnabled },
+                set: { enabled in
+                    reminderEnabled = enabled
                     Task { await toggleReminder(enabled) }
                 }
+            ))
+            .labelsHidden()
+            .tint(theme.accent)
+            .disabled(isSchedulingReminder || ticket.isInArchive)
+            .accessibilityIdentifier("detailReminderToggle")
         }
         .padding(.horizontal, AppSpacing.md)
         .padding(.vertical, 12)
     }
 
     private func toggleReminder(_ enable: Bool) async {
+        guard !isSchedulingReminder else { return }
+        isSchedulingReminder = true
+        defer { isSchedulingReminder = false }
         let snapshot = TicketSnapshot(ticket: ticket)
         if enable {
-            let date = await ReminderService.scheduleReminder(snapshot: snapshot, ticketID: ticket.id)
+            let id = ticket.id
+            let date = await ReminderService.scheduleReminder(snapshot: snapshot, ticketID: id)
+            // A ticket could have been deleted/archived via another view while
+            // system authorization was awaiting a response.
+            guard ticket.modelContext != nil, !ticket.isDeleted, !ticket.isInArchive else {
+                ReminderService.cancelReminder(ticketID: id)
+                reminderEnabled = false
+                return
+            }
             scheduledReminderDate = date
             ticket.reminderEnabled = date != nil
             ticket.reminderDate    = date
-            if date == nil { reminderEnabled = false }
-            if snapshot.latitude != nil || !snapshot.venueAddress.isEmpty {
-                await ReminderService.scheduleLocationReminder(snapshot: snapshot, ticketID: ticket.id)
+            if date == nil {
+                reminderEnabled = false
+                ReminderService.cancelReminder(ticketID: ticket.id)
+            }
+            if date != nil, snapshot.latitude != nil, snapshot.longitude != nil {
+                await ReminderService.scheduleLocationReminder(snapshot: snapshot, ticketID: id)
+                guard ticket.modelContext != nil, !ticket.isDeleted, !ticket.isInArchive else {
+                    ReminderService.cancelReminder(ticketID: id)
+                    return
+                }
             }
         } else {
             ReminderService.cancelReminder(ticketID: ticket.id)
             ticket.reminderEnabled = false
             ticket.reminderDate    = nil
         }
-        try? modelContext.save()
+        if (try? modelContext.save()) != nil, enable, ticket.reminderEnabled {
+            AchievementService.shared.record([.reminderSet], ticket: ticket)
+        }
     }
 
     /// Themed SF Symbol tile — rounded square with the ticket's accent tint.
@@ -840,6 +899,7 @@ struct PassDetailView: View {
                 } label: {
                     walletButtonLabel(icon: "wallet.pass", title: "在 Wallet 中查看")
                 }
+                .accessibilityIdentifier("detailWalletAction")
             } else {
                 // Save-only ticket — offer to (re)generate the signed pass now.
                 Button {
@@ -854,6 +914,7 @@ struct PassDetailView: View {
                     }
                 }
                 .disabled(isSigningWallet)
+                .accessibilityIdentifier("detailWalletAction")
             }
         }
         .padding(.horizontal, hPad)

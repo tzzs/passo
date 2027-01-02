@@ -18,10 +18,12 @@ enum WalletFilter: Int, CaseIterable {
 // MARK: - Wallet View
 
 /// Home screen — Apple Wallet-style ticket pile (upcoming) or timeline (all).
-/// `filter` is fixed at init time; switching between views is handled by TabView in ContentView.
+/// The segmented filter is local; bottom-tab navigation remains in ContentView.
 struct WalletView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme)  private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Query(sort: \Ticket.eventDate) private var tickets: [Ticket]
 
@@ -32,11 +34,10 @@ struct WalletView: View {
     @State private var filterIndex = 0
     @State private var selectedTicket: Ticket?
     @State private var topCardOffset:  CGSize = .zero
-    @State private var swipeAction:    SwipeAction?
     @State private var searchText = ""
+    @State private var mutationError: String?
+    @FocusState private var searchFocused: Bool
     @State private var typeFilter: TicketType?   // nil = 全部类型
-
-    private enum SwipeAction { case delete, markUsed }
 
     private var isDark: Bool { colorScheme == .dark }
 
@@ -47,18 +48,21 @@ struct WalletView: View {
         filteredTickets.first?.ticketType.theme ?? TicketType.generic.theme
     }
 
-    private var isTimelineMode: Bool {
-        filter == .all && !filteredTickets.isEmpty
+    // Active event tickets only — cards live in 卡包, archived items in 归档.
+    private var activeTickets: [Ticket] {
+        tickets.filter { !$0.isCard && !$0.isInArchive }
+    }
+
+    private var hasFilters: Bool {
+        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || typeFilter != nil
     }
 
     private var filteredTickets: [Ticket] {
-        // Active event tickets only — cards live in 卡包, archived items in 归档.
-        let active = tickets.filter { !$0.isCard && !$0.isInArchive }
         switch filter {
         case .upcoming:
-            return active.filter { $0.isToday || $0.isUpcoming }
+            return activeTickets.filter { $0.isToday || $0.isUpcoming }
         case .all:
-            return active
+            return activeTickets
                 .filter { matchesSearch($0) && matchesTypeFilter($0) }
                 .sorted {
                     let d0 = $0.eventDate ?? .distantFuture
@@ -69,8 +73,8 @@ struct WalletView: View {
     }
 
     private func matchesSearch(_ t: Ticket) -> Bool {
-        guard !searchText.isEmpty else { return true }
-        let q = searchText.lowercased()
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !q.isEmpty else { return true }
         return t.title.lowercased().contains(q)
             || t.venue.lowercased().contains(q)
             || t.seatInfo.lowercased().contains(q)
@@ -92,22 +96,38 @@ struct WalletView: View {
             ZStack {
                 background
                     .ignoresSafeArea()
-                    .animation(AppAnimation.themeChange, value: filteredTickets.first?.ticketType.rawValue)
+                    .animation(reduceMotion ? nil : AppAnimation.themeChange, value: filteredTickets.first?.ticketType.rawValue)
 
                 if isDark { ambientGlows }
 
-                ScrollView {
-                    VStack(spacing: 0) {
-                        headerBar
-                        filterControl
-                        searchFilterBar
-                        nextUpLabel
-                        cardStack
-                        archiveEntry
-                        bottomSpacer
+                VStack(spacing: 0) {
+                    // Keep navigation reachable when a long timeline is scrolled.
+                    headerBar
+                    filterControl
+                        .padding(.bottom, 6)
+
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            searchFilterBar
+                            nextUpLabel
+                            cardStack
+                            archiveEntry
+                            bottomSpacer
+                        }
                     }
+                    .scrollDismissesKeyboard(.interactively)
+                    // Each mode starts at the top, while search/type state stays
+                    // available when returning to the timeline.
+                    .id(filter)
+                }
+                .onChange(of: filter) { _, _ in
+                    searchFocused = false
+                    topCardOffset = .zero
                 }
             }
+            .alert("保存失败", isPresented: Binding(get: { mutationError != nil }, set: { if !$0 { mutationError = nil } })) {
+                Button("确定") { mutationError = nil }
+            } message: { Text(mutationError ?? "") }
             .navigationDestination(item: $selectedTicket) { ticket in
                 PassDetailView(ticket: ticket)
             }
@@ -128,36 +148,55 @@ struct WalletView: View {
     @ViewBuilder
     private var searchFilterBar: some View {
         if filter == .all {
-            VStack(spacing: 10) {
+            VStack(spacing: dynamicTypeSize.isAccessibilitySize ? AppSpacing.md : 10) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 14))
                         .foregroundStyle(.secondary)
-                    TextField("搜索标题、场馆、座位、标签", text: $searchText)
-                        .font(.system(size: 15))
+                    TextField(
+                        "搜索标题、场馆、座位、标签",
+                        text: $searchText,
+                        prompt: Text(dynamicTypeSize.isAccessibilitySize
+                                     ? LocalizedStringKey("搜索票据")
+                                     : LocalizedStringKey("搜索标题、场馆、座位、标签"))
+                            .foregroundColor(isDark ? .white.opacity(0.7) : Color(hex: "#625F59"))
+                    )
+                        .font(.subheadline)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .focused($searchFocused)
+                        .submitLabel(.search)
+                        .onSubmit { searchFocused = false }
                         .accessibilityIdentifier("ticketSearchField")
                     if !searchText.isEmpty {
                         Button { searchText = "" } label: {
                             Image(systemName: "xmark.circle.fill")
                                 .foregroundStyle(.secondary)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("清除搜索")
                     }
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
+                .padding(.leading, 12)
+                .padding(.trailing, 4)
+                .frame(minHeight: 44)
                 .background(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.04))
                 .clipShape(RoundedRectangle(cornerRadius: AppSpacing.radiusButton, style: .continuous))
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        typeFilterChip(nil, label: "全部")
-                        ForEach(ticketTypeFilters, id: \.rawValue) { type in
-                            typeFilterChip(type, label: type.displayName)
+                if dynamicTypeSize.isAccessibilitySize {
+                    accessibleTypeFilter
+                } else {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            typeFilterChip(nil, label: String(localized: "全部"))
+                            ForEach(ticketTypeFilters, id: \.rawValue) { type in
+                                typeFilterChip(type, label: type.displayName)
+                            }
                         }
+                        .padding(.horizontal, 2)
                     }
-                    .padding(.horizontal, 2)
                 }
             }
             .padding(.horizontal, AppSpacing.md)
@@ -170,22 +209,89 @@ struct WalletView: View {
         [.movie, .concert, .train, .scenic, .generic]
     }
 
+    // Accessibility sizes use one expandable, full-width control instead of
+    // giant horizontal chips, which cut the remaining viewport and hide choices.
+    private var accessibleTypeFilter: some View {
+        Menu {
+            accessibleTypeOption(nil, label: String(localized: "全部"))
+            ForEach(ticketTypeFilters, id: \.rawValue) { type in
+                accessibleTypeOption(type, label: type.displayName)
+            }
+        } label: {
+            HStack(alignment: .center, spacing: 12) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        Text("票据类型")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                        Spacer(minLength: 8)
+                        Text(typeFilter?.displayName ?? String(localized: "全部"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("票据类型")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(typeFilter?.displayName ?? String(localized: "全部"))
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(minHeight: 44)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.04),
+                        in: RoundedRectangle(cornerRadius: AppSpacing.radiusButton))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("票据类型")
+        .accessibilityValue(typeFilter?.displayName ?? String(localized: "全部"))
+        .accessibilityIdentifier("walletTypeMenu")
+    }
+
+    private func accessibleTypeOption(_ type: TicketType?, label: String) -> some View {
+        Button {
+            typeFilter = type
+        } label: {
+            if typeFilter == type {
+                Label(label, systemImage: "checkmark")
+            } else {
+                Text(label)
+            }
+        }
+        .accessibilityIdentifier("walletTypeFilter.\(type?.rawValue ?? "all")")
+    }
+
     private func typeFilterChip(_ type: TicketType?, label: String) -> some View {
         let isActive = typeFilter == type
         let accent = (type ?? .generic).theme.accent
         return Button {
-            withAnimation(.easeOut(duration: 0.2)) { typeFilter = type }
+            typeFilter = type
         } label: {
             Text(label)
-                .font(.system(size: 13, weight: .medium))
+                .font(.subheadline.weight(.medium))
                 .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .frame(minHeight: 44)
                 .background(isActive ? accent.opacity(0.15) : (isDark ? Color.white.opacity(0.06) : Color.black.opacity(0.04)))
-                .foregroundStyle(isActive ? accent : (isDark ? .white.opacity(0.7) : .black.opacity(0.6)))
+                .foregroundStyle(isActive ? Color.primary : Color.primary.opacity(0.72))
                 .overlay(Capsule().strokeBorder(isActive ? accent.opacity(0.4) : .clear, lineWidth: 1))
                 .clipShape(Capsule())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("walletTypeFilter.\(type?.rawValue ?? "all")")
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
     // "已归档 (N)" entry — pushes the unified archive (expired/used tickets + cards).
@@ -295,6 +401,7 @@ struct WalletView: View {
                             .shadow(color: Color.black.opacity(isDark ? 0.2 : 0.06), radius: 4, y: 1)
                     )
             }
+            .accessibilityLabel("导入票据")
             .accessibilityIdentifier("importMenu")
         }
         .padding(.horizontal, AppSpacing.md)
@@ -303,14 +410,14 @@ struct WalletView: View {
 
     @ViewBuilder
     private var nextUpLabel: some View {
-        if !isTimelineMode {
+        if filter == .upcoming && !filteredTickets.isEmpty {
             HStack(spacing: 6) {
                 Circle()
                     .fill(activeTheme.accent)
                     .frame(width: 6, height: 6)
                 Text(nextUpText)
                     .font(.system(size: 13))
-                    .foregroundStyle(isDark ? .white.opacity(0.5) : .black.opacity(0.4))
+                    .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, AppSpacing.md)
@@ -319,11 +426,11 @@ struct WalletView: View {
     }
 
     private var nextUpText: String {
-        guard let first = filteredTickets.first, !first.isUsed else { return "暂无即将到来的票据" }
+        guard let first = filteredTickets.first, !first.isUsed else { return String(localized: "暂无即将到来的票据") }
         if first.isToday && !first.eventTime.isEmpty {
-            return "下一场 · 今天 \(first.eventTime)"
+            return String(localized: "下一场 · 今天 \(first.eventTime)")
         }
-        return "下一场 · \(first.title)"
+        return String(localized: "下一场 · \(first.title)")
     }
 
     private var cardStack: some View {
@@ -362,6 +469,7 @@ struct WalletView: View {
                         swipeLabels(for: top)
                         if top.isUsed { usedStamp }
                     }
+                    .contentShape(Rectangle())
                     .offset(topCardOffset)
                     .rotationEffect(.degrees(Double(topCardOffset.width) / 22))
                     .gesture(swipeGesture(for: top))
@@ -411,13 +519,13 @@ struct WalletView: View {
     // MARK: - Timeline (全部 tab)
 
     private var allTimeline: some View {
-        VStack(spacing: 0) {
+        LazyVStack(spacing: 0) {
             countdownSection
                 .padding(.horizontal, AppSpacing.md)
                 .padding(.bottom, 16)
 
             let groups = dateGrouped(filteredTickets)
-            ForEach(groups, id: \.label) { group in
+            ForEach(groups) { group in
                 timelineDateSection(group)
                     .padding(.horizontal, AppSpacing.md)
             }
@@ -430,7 +538,8 @@ struct WalletView: View {
     @ViewBuilder
     private var countdownSection: some View {
         let redAccent = Color(hex: "#E94560")
-        if let next = filteredTickets.first(where: { ($0.eventDate ?? .distantPast) > Date() }),
+        if !hasFilters,
+           let next = filteredTickets.first(where: { ($0.eventDate ?? .distantPast) > Date() }),
            let date = next.eventDate {
             // Lightweight: a single text line with a small dot — no filled banner.
             HStack(spacing: 8) {
@@ -439,7 +548,7 @@ struct WalletView: View {
                     .frame(width: 7, height: 7)
                 Text("下一张")
                     .font(.system(size: 13))
-                    .foregroundStyle(isDark ? .white.opacity(0.5) : Color(hex: "#A8A39A"))
+                    .foregroundStyle(isDark ? .white.opacity(0.5) : Color(hex: "#625F59"))
                 Text(countdownString(to: date))
                     .font(.system(size: 15, weight: .bold, design: .rounded))
                     .foregroundStyle(redAccent)
@@ -456,7 +565,7 @@ struct WalletView: View {
             HStack(spacing: 10) {
                 Text(group.label)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(isDark ? .white.opacity(0.5) : Color(hex: "#8A857C"))
+                    .foregroundStyle(isDark ? .white.opacity(0.5) : Color(hex: "#625F59"))
                     .fixedSize()
                 Rectangle()
                     .fill(dividerColor)
@@ -466,13 +575,15 @@ struct WalletView: View {
             .padding(.bottom, 14)
 
             ForEach(Array(group.tickets.enumerated()), id: \.element.persistentModelID) { idx, ticket in
-                HStack(alignment: .top, spacing: 12) {
-                    // Left rail — event time
-                    Text(ticket.eventTime.isEmpty ? "全天" : ticket.eventTime)
-                        .font(.system(size: 15, weight: .bold, design: .rounded))
-                        .foregroundStyle(isDark ? .white.opacity(0.85) : Color(hex: "#111111"))
-                        .frame(width: 46, alignment: .leading)
-                        .padding(.top, 13)
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: AppSpacing.xs))
+                    : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                layout {
+                    Text(ticket.eventTime.isEmpty ? String(localized: "全天") : ticket.eventTime)
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.primary)
+                        .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : 54, alignment: .leading)
+                        .padding(.top, dynamicTypeSize.isAccessibilitySize ? 0 : 13)
 
                     Button { selectedTicket = ticket } label: {
                         timelineTicketCard(ticket)
@@ -488,7 +599,7 @@ struct WalletView: View {
     private func timelineTicketCard(_ ticket: Ticket) -> some View {
         let accent = ticket.ticketType.theme.accent
         let ink    = isDark ? Color.white.opacity(0.92) : Color(hex: "#111111")
-        let sub    = isDark ? Color.white.opacity(0.45) : Color(hex: "#A8A39A")
+        let sub    = isDark ? Color.white.opacity(0.75) : Color(hex: "#625F59")
         // Venue + structured seat/hall/quantity (电影=影厅/座位, 火车=车厢/座位…) on one line.
         let detail = [
             ticket.venue,
@@ -496,23 +607,28 @@ struct WalletView: View {
         ].filter { !$0.isEmpty }.joined(separator: " · ")
 
         return HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: dynamicTypeSize.isAccessibilitySize ? AppSpacing.sm : 4) {
                 // Type badge + title on one line — badge keeps its intrinsic size,
                 // title fills the rest and truncates if long.
-                HStack(spacing: 8) {
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: AppSpacing.xs))
+                    : AnyLayout(HStackLayout(spacing: 8))
+                layout {
                     TicketTypeBadge(type: ticket.ticketType)
                         .fixedSize()
-                    Text(ticket.title.isEmpty ? "未识别标题" : ticket.title)
-                        .font(.system(size: 16, weight: .semibold))
+                    Text(ticket.title.isEmpty ? String(localized: "未识别标题") : ticket.title)
+                        .font(.headline)
                         .foregroundStyle(ink)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 if !detail.isEmpty {
                     Text(detail)
-                        .font(.system(size: 12.5))
+                        .font(.caption)
                         .foregroundStyle(sub)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
@@ -523,52 +639,46 @@ struct WalletView: View {
                 .foregroundStyle(accent.opacity(0.5))
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 13)
+        .padding(.vertical, dynamicTypeSize.isAccessibilitySize ? 16 : 13)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(isDark ? Color.white.opacity(0.06) : Color(hex: "#FDFCF8"))
         .clipShape(RoundedRectangle(cornerRadius: AppSpacing.radiusCard, style: .continuous))
         // Border uses the ticket-type theme color (replaces the old accent spine + icon)
         .overlay(
             RoundedRectangle(cornerRadius: AppSpacing.radiusCard, style: .continuous)
-                .strokeBorder(accent.opacity(isDark ? 0.75 : 0.55), lineWidth: 1.5)
+                .strokeBorder(accent.opacity(isDark ? 0.6 : 0.35), lineWidth: 1)
         )
-        .shadow(color: accent.opacity(isDark ? 0 : 0.10), radius: 8, y: 3)
+        // Keep the accent as a semantic edge, not a glowing decoration.
     }
 
     // MARK: Timeline Helpers
 
     private struct TimelineDateGroup: Identifiable {
-        let id = UUID()
+        let id: Date?
         let label: String
         let tickets: [Ticket]
     }
 
     private func dateGrouped(_ tickets: [Ticket]) -> [TimelineDateGroup] {
         let cal = Calendar.current
-        let fmt = DateFormatter()
-        fmt.dateFormat = "M月 d日 EEEE"
-        fmt.locale = Locale(identifier: "zh_CN")
-
-        var order:   [String]          = []
-        var grouped: [String: [Ticket]] = [:]
-
+        var order: [Date?] = []
+        var grouped: [Date?: [Ticket]] = [:]
         for ticket in tickets {
-            let key: String
-            if let date = ticket.eventDate {
-                key = cal.isDateInToday(date) ? "今天" : fmt.string(from: date)
-            } else {
-                key = "日期待定"
-            }
-            if grouped[key] == nil {
-                order.append(key)
-                grouped[key] = []
-            }
-            grouped[key]!.append(ticket)
+            let key = ticket.eventDate.map { cal.startOfDay(for: $0) }
+            if grouped[key] == nil { order.append(key) }
+            grouped[key, default: []].append(ticket)
         }
-
         return order.compactMap { key in
             guard let t = grouped[key] else { return nil }
-            return TimelineDateGroup(label: key, tickets: t)
+            let label: String
+            if let date = key {
+                label = cal.isDateInToday(date)
+                    ? String(localized: "今天")
+                    : date.formatted(.dateTime.year().month().day().weekday())
+            } else {
+                label = String(localized: "日期待定")
+            }
+            return TimelineDateGroup(id: key, label: label, tickets: t)
         }
     }
 
@@ -580,12 +690,80 @@ struct WalletView: View {
         if d > 0 { return "\(d)d \(h)h" }
         if h > 0 { return "\(h)h \(m)m" }
         if m > 0 { return "\(m)m" }
-        return "即将开始"
+        return String(localized: "即将开始")
     }
 
     // MARK: - Empty State
 
-    private var currentEmptyState: some View { emptyShowcase }
+    @ViewBuilder
+    private var currentEmptyState: some View {
+        if activeTickets.isEmpty {
+            emptyShowcase
+        } else if filter == .upcoming {
+            unavailableState(
+                "暂无即将使用的票据",
+                icon: "calendar",
+                subtitle: "继续在全部票据中查看已保存的内容。",
+                actionTitle: "查看全部票据",
+                identifier: "walletNoUpcoming"
+            ) {
+                searchText = ""
+                typeFilter = nil
+                filterIndex = WalletFilter.all.rawValue
+            }
+        } else {
+            unavailableState(
+                "没有符合条件的票据",
+                icon: "magnifyingglass",
+                subtitle: "试试其他关键词或票据类型。",
+                actionTitle: "清除筛选",
+                identifier: "walletNoResults"
+            ) {
+                searchText = ""
+                typeFilter = nil
+                searchFocused = false
+            }
+        }
+    }
+
+    private func unavailableState(
+        _ title: LocalizedStringKey,
+        icon: String,
+        subtitle: LocalizedStringKey,
+        actionTitle: LocalizedStringKey,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        VStack(spacing: AppSpacing.md) {
+            Image(systemName: icon)
+                .font(.system(size: 30, weight: .regular))
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            VStack(spacing: AppSpacing.sm) {
+                Text(title)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Button(action: action) {
+                Text(actionTitle)
+                    .font(.subheadline.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, AppSpacing.md)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.bordered)
+            .accessibilityIdentifier(identifier + ".action")
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, AppSpacing.xl)
+    }
 
     private var emptyShowcase: some View {
         VStack(spacing: 0) {
@@ -652,33 +830,20 @@ struct WalletView: View {
         }
     }
 
-    private var pageIndicator: some View {
-        HStack(spacing: 6) {
-            ForEach(0..<min(filteredTickets.count, 4), id: \.self) { i in
-                Capsule()
-                    .fill(i == 0 ? activeTheme.accent : (isDark ? Color.white.opacity(0.2) : Color.black.opacity(0.12)))
-                    .frame(width: i == 0 ? 18 : 6, height: 6)
-                    .animation(.spring(response: 0.3), value: i)
-            }
-        }
-        .padding(.top, 14)
-    }
-
     private var ticketCountLabel: some View {
         let todayCount = filteredTickets.filter { $0.isToday && !$0.isUsed }.count
-        let totalCount = tickets.count
+        let totalCount = activeTickets.count
         return Text("\(todayCount) 张票今天可用 · 共 \(totalCount) 张")
             .font(.system(size: 12))
-            .foregroundStyle(isDark ? .white.opacity(0.35) : .black.opacity(0.3))
-            .padding(.top, 8)
+            .foregroundStyle(.secondary)
+            .padding(.top, 14)
     }
 
     private var bottomSpacer: some View {
         VStack(spacing: 8) {
-            // Page dots + count only make sense for the pile (即将); a vertical
-            // timeline (全部) reads them as a stray horizontal-paging affordance.
+            // The stack is not a swipe-to-page carousel. A count is honest;
+            // static paging dots imply navigation that the stack does not have.
             if filter == .upcoming, !filteredTickets.isEmpty {
-                pageIndicator
                 ticketCountLabel
             }
         }
@@ -741,7 +906,7 @@ struct WalletView: View {
                 } else if dx < -swipeThreshold {
                     commitSwipe(direction: .left, ticket: ticket)
                 } else {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.75)) {
                         topCardOffset = .zero
                     }
                 }
@@ -752,19 +917,33 @@ struct WalletView: View {
         let screenWidth = UIScreen.main.bounds.width
         let flyX: CGFloat = direction == .right ? screenWidth + 100 : -(screenWidth + 100)
 
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.8), completionCriteria: .removed) {
+        withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.8), completionCriteria: .removed) {
             topCardOffset = CGSize(width: flyX, height: topCardOffset.height)
         } completion: {
             topCardOffset = .zero
+            let id = ticket.id
+            ticket.reminderEnabled = false
+            ticket.reminderDate = nil
             if direction == .right {
                 ticket.isUsed = true
-                ticket.archivedAt = Date()   // stamp entry time so the archive sorts newest-first
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                ticket.archivedAt = Date()
             } else {
                 modelContext.delete(ticket)
+            }
+            do { try modelContext.save() }
+            catch {
+                modelContext.rollback()
+                mutationError = error.localizedDescription
+                return
+            }
+            ReminderService.cancelReminder(ticketID: id)
+            LiveActivityService.end(for: id)
+            if direction == .right {
+                AchievementService.shared.record([.ticketUsed], ticket: ticket)
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            } else {
                 UINotificationFeedbackGenerator().notificationOccurred(.warning)
             }
-            try? modelContext.save()
         }
     }
 

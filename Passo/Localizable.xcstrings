@@ -1,6 +1,52 @@
 {
   "sourceLanguage": "zh-Hans",
   "strings": {
+    "本机智能识别已补充建议，请核对后保存。": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"On-device recognition added suggestions. Review before saving."}}}},
+    "正在本机智能识别…": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Recognizing on this device…"}}}},
+    "图片与文字不会发送到外部 AI 服务。": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Images and text are not sent to external AI services."}}}},
+    "使用基础识别结果": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Use basic recognition"}}}},
+    "识别当前画面": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Recognize current frame"}}}},
+    "设置日期": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Set date"}}}},
+    "出发站": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Departure station"}}}},
+    "到达站": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Arrival station"}}}},
+    "到达时间": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Arrival time"}}}},
+    "行程时长": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Journey duration"}}}},
+    "会员等级": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Membership tier"}}}},
+    "会员积分": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Membership points"}}}},
+    "入场时段": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Admission window"}}}},
+    "返回": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Back"}}}},
+    "翻转票据": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Flip ticket"}}}},
+    "未配置 Wallet 签名身份，请先仅保存到票夹。": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Wallet signing is not configured. Save the ticket locally first."}}}},
+    "未命名票据": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Untitled ticket"}}}},
+    "%lld天": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"%lldd"}}}},
+    "暂无即将使用的票据": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"No upcoming tickets"}}}},
+    "继续在全部票据中查看已保存的内容。": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Find your saved tickets in All."}}}},
+    "搜索票据": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Search tickets"}}}},
+    "查看全部票据": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"View all tickets"}}}},
+    "没有符合条件的票据": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"No matching tickets"}}}},
+    "试试其他关键词或票据类型。": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Try another search or ticket type."}}}},
+    "清除筛选": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Clear filters"}}}},
+    "全天": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"All day"}}}},
+    "未识别标题": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Untitled ticket"}}}},
+    "即将开始": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Starting soon"}}}},
+    "暂无即将到来的票据": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"No upcoming tickets"}}}},
+    "下一场 · 今天 %@": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Next · Today %@"}}}},
+    "下一场 · %@": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Next · %@"}}}},
+    "今天": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Today"}}}},
+    "日期待定": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Date TBD"}}}},
+    "电影": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Movie"}}}},
+    "演出": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Concert"}}}},
+    "高铁": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Train"}}}},
+    "会员": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Membership"}}}},
+    "景点": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Attraction"}}}},
+    "通用": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "General"}}}},
+    "即将": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Upcoming"}}}},
+    "全部": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "All"}}}},
+    "清除搜索": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Clear search"}}}},
+    "导入票据": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Import ticket"}}}},
+    "导入卡片": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Import card"}}}},
+    "不支持显示此条码格式": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Cannot display this barcode format"}}}},
+    "此条码格式不支持添加到 Wallet，请仅保存到票夹。": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Wallet does not support this barcode format. Save to Passo instead."}}}},
     "": {},
     "· 已使用": {
       "localizations": {
@@ -1657,6 +1703,732 @@
           "stringUnit": {
             "state": "translated",
             "value": "%1$lld ticket(s) available today · %2$lld total"
+          }
+        }
+      }
+    },
+    "成就": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Achievements"
+          }
+        }
+      }
+    },
+    "起步": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Getting started"
+          }
+        }
+      }
+    },
+    "收藏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collection"
+          }
+        }
+      }
+    },
+    "整理": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Organization"
+          }
+        }
+      }
+    },
+    "场景": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Experiences"
+          }
+        }
+      }
+    },
+    "初次收藏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First collection"
+          }
+        }
+      }
+    },
+    "首次导入票据": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import your first ticket"
+          }
+        }
+      }
+    },
+    "卡包新友": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New card"
+          }
+        }
+      }
+    },
+    "首次创建会员卡": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create your first membership card"
+          }
+        }
+      }
+    },
+    "随身票夹": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pocket wallet"
+          }
+        }
+      }
+    },
+    "首次添加到 Wallet": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add your first pass to Wallet"
+          }
+        }
+      }
+    },
+    "准时赴约": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Right on time"
+          }
+        }
+      }
+    },
+    "首次设置提醒": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set your first reminder"
+          }
+        }
+      }
+    },
+    "小小收藏家": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Little collector"
+          }
+        }
+      }
+    },
+    "累计导入 5 张票据": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import 5 tickets"
+          }
+        }
+      }
+    },
+    "票据达人": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ticket enthusiast"
+          }
+        }
+      }
+    },
+    "累计导入 20 张票据": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import 20 tickets"
+          }
+        }
+      }
+    },
+    "收藏大师": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Master collector"
+          }
+        }
+      }
+    },
+    "累计导入 50 张票据": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import 50 tickets"
+          }
+        }
+      }
+    },
+    "卡片收藏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Card collection"
+          }
+        }
+      }
+    },
+    "累计创建 3 张会员卡": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create 3 membership cards"
+          }
+        }
+      }
+    },
+    "卡包丰富": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Full wallet"
+          }
+        }
+      }
+    },
+    "累计创建 10 张会员卡": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Create 10 membership cards"
+          }
+        }
+      }
+    },
+    "多彩旅程": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Varied journeys"
+          }
+        }
+      }
+    },
+    "收藏 3 种票据": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collect 3 ticket types"
+          }
+        }
+      }
+    },
+    "全能收藏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All-round collector"
+          }
+        }
+      }
+    },
+    "收藏 6 种票据": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collect 6 ticket types"
+          }
+        }
+      }
+    },
+    "已赴约": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Made it"
+          }
+        }
+      }
+    },
+    "首次标记票据为已使用": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mark your first ticket as used"
+          }
+        }
+      }
+    },
+    "井然有序": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Well organized"
+          }
+        }
+      }
+    },
+    "累计手动归档 5 张票据": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manually archive 5 tickets"
+          }
+        }
+      }
+    },
+    "持续记录": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep collecting"
+          }
+        }
+      }
+    },
+    "在两个不同月份导入票据": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import tickets in two different months"
+          }
+        }
+      }
+    },
+    "银幕之旅": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Silver screen"
+          }
+        }
+      }
+    },
+    "收藏首张电影票": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collect your first movie ticket"
+          }
+        }
+      }
+    },
+    "现场时刻": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live moments"
+          }
+        }
+      }
+    },
+    "收藏首张演唱会票": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collect your first concert ticket"
+          }
+        }
+      }
+    },
+    "启程": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Departure"
+          }
+        }
+      }
+    },
+    "收藏首张火车票": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collect your first train ticket"
+          }
+        }
+      }
+    },
+    "探寻风景": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explore the sights"
+          }
+        }
+      }
+    },
+    "收藏首张景点门票": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collect your first attraction ticket"
+          }
+        }
+      }
+    },
+    "新手票夹": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wallet beginner"
+          }
+        }
+      }
+    },
+    "票据管家": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ticket steward"
+          }
+        }
+      }
+    },
+    "城市收藏家": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "City collector"
+          }
+        }
+      }
+    },
+    "出行策展人": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Travel curator"
+          }
+        }
+      }
+    },
+    "Passo 大师": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passo master"
+          }
+        }
+      }
+    },
+    "等级 %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level %lld"
+          }
+        }
+      }
+    },
+    "%lld / %lld 个成就 · %lld 积分": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld / %lld achievements · %lld points"
+          }
+        }
+      }
+    },
+    "距离下一等级还有 %lld 积分": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld points to the next level"
+          }
+        }
+      }
+    },
+    "已达到最高等级": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Highest level reached"
+          }
+        }
+      }
+    },
+    "成就记录仅保存在此设备，不影响任何功能的使用。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Achievements stay on this device and do not restrict any features."
+          }
+        }
+      }
+    },
+    "无法读取或保存成就记录，请稍后重试。票据不受影响。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read or save achievements. Your tickets are unaffected."
+          }
+        }
+      }
+    },
+    "已解锁": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlocked"
+          }
+        }
+      }
+    },
+    "未解锁": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Locked"
+          }
+        }
+      }
+    },
+    "成就已解锁": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Achievement unlocked"
+          }
+        }
+      }
+    },
+    "解锁 %lld 个新成就": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld new achievements unlocked"
+          }
+        }
+      }
+    },
+    "等级 %lld · %lld / %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Level %lld · %lld / %lld"
+          }
+        }
+      }
+    },
+    "丢弃这次导入？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard this import?"
+          }
+        }
+      }
+    },
+    "丢弃": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard"
+          }
+        }
+      }
+    },
+    "待确认的共享内容将被移除。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The pending shared item will be removed."
+          }
+        }
+      }
+    },
+    "丢弃导入": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discard import"
+          }
+        }
+      }
+    },
+    "继续确认共享导入": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue reviewing shared item"
+          }
+        }
+      }
+    },
+    "未识别到票据信息，请手动填写。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No ticket details recognized. Enter them manually."
+          }
+        }
+      }
+    },
+    "原始导入图片": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original imported image"
+          }
+        }
+      }
+    },
+    "条码内容": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Barcode content"
+          }
+        }
+      }
+    },
+    "更多操作": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More actions"
           }
         }
       }

@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import PhotosUI
 import Vision
 import Photos
@@ -49,7 +50,7 @@ struct ScreenshotImportView: View {
         .navigationBarTitleDisplayMode(.large)
         .onAppear { checkPermission() }
         .sheet(item: $selectedResult) { result in
-            RecognitionConfirmView(ticket: result.makeTicket())
+            RecognitionConfirmView(ticket: result.makeTicket(), importEvidence: LocalTicketEvidence(ocrText: result.ocrText, imageData: result.recognitionImageData))
         }
     }
 
@@ -196,7 +197,8 @@ struct ScreenshotImportView: View {
     }
 
     private func analyzeAsset(_ asset: PHAsset) async -> ScreenshotScanResult? {
-        await withCheckedContinuation { continuation in
+        let includeImageEvidence = LocalTicketIntelligence.supportsImages
+        return await withCheckedContinuation { continuation in
             let options = PHImageRequestOptions()
             options.deliveryMode = .highQualityFormat
             options.isSynchronous = false
@@ -207,7 +209,10 @@ struct ScreenshotImportView: View {
                 targetSize: CGSize(width: 800, height: 800),
                 contentMode: .aspectFit,
                 options: options
-            ) { image, _ in
+            ) { image, info in
+                // Photos may deliver a degraded preview before the final image.
+                // A checked continuation can only be resumed once.
+                if info?[PHImageResultIsDegradedKey] as? Bool == true { return }
                 guard let image else {
                     continuation.resume(returning: nil)
                     return
@@ -236,6 +241,7 @@ struct ScreenshotImportView: View {
                 continuation.resume(returning: ScreenshotScanResult(
                     id: asset.localIdentifier,
                     thumbnailData: thumbData,
+                    recognitionImageData: includeImageEvidence ? LocalRecognitionImage.makeData(from: image) : nil,
                     ticketType: ticket.ticketType,
                     title: ticket.title,
                     barcodeFormat: analysis.barcodeFormat,
@@ -252,6 +258,7 @@ struct ScreenshotImportView: View {
 struct ScreenshotScanResult: Identifiable {
     let id: String
     let thumbnailData: Data?
+    let recognitionImageData: Data?
     // Plain-value snapshot for display — avoids holding a @Model in a @State array
     let ticketType: TicketType
     let title: String

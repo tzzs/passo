@@ -23,6 +23,58 @@ struct PassoApp: App {
     /// launch — SwiftData cannot hot-swap a container's CloudKit backing at runtime,
     /// which is why Settings shows a "takes effect after restart" note.
     static func makeContainer() -> ModelContainer {
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-uitest-photo-qa") {
+            let folder = URL.applicationSupportDirectory.appending(path: "Passo/UITestPhoto")
+            do {
+                if ProcessInfo.processInfo.arguments.contains("-uitest-reset-photo-qa"),
+                   FileManager.default.fileExists(atPath: folder.path) {
+                    try FileManager.default.removeItem(at: folder)
+                }
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                return try ModelContainer(for: Ticket.self, configurations: ModelConfiguration(
+                    url: folder.appending(path: "UITest.store"), cloudKitDatabase: .none
+                ))
+            } catch { fatalError("Unable to create isolated photo store: \(error)") }
+        }
+        if ProcessInfo.processInfo.arguments.contains("-uitest-system-share") {
+            let folder = URL.applicationSupportDirectory.appending(path: "Passo/UITestSystemShare")
+            do {
+                if ProcessInfo.processInfo.arguments.contains("-uitest-reset-system-share"),
+                   FileManager.default.fileExists(atPath: folder.path) {
+                    try FileManager.default.removeItem(at: folder)
+                }
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                return try ModelContainer(for: Ticket.self, configurations: ModelConfiguration(
+                    url: folder.appending(path: "UITest.store"), cloudKitDatabase: .none
+                ))
+            } catch { fatalError("Unable to create isolated system-share store: \(error)") }
+        }
+        if ProcessInfo.processInfo.arguments.contains("-uitest-share-fixture") {
+            let folder = URL.applicationSupportDirectory.appending(path: "Passo/UITestShareQueue")
+            do {
+                if ProcessInfo.processInfo.arguments.contains("-uitest-reset-share-fixture") {
+                    if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
+                    let queue = folder.appending(path: "pending_imports")
+                    try FileManager.default.createDirectory(at: queue, withIntermediateDirectories: true)
+                    let imagePayload = ["barcode": "synthetic-image", "ocr": "Synthetic Film Ticket", "thumbnail": Data([42]).base64EncodedString()]
+                    let urlPayload = ["barcode": "https://example.invalid/synthetic-ticket", "ocr": "Synthetic Web Ticket"]
+                    for (index, fields) in [imagePayload, urlPayload].enumerated() {
+                        let file = queue.appending(path: "\(index)-\(UUID().uuidString).json")
+                        try JSONSerialization.data(withJSONObject: fields).write(to: file, options: .atomic)
+                    }
+                }
+                let configuration = ModelConfiguration(url: folder.appending(path: "UITest.store"), cloudKitDatabase: .none)
+                return try ModelContainer(for: Ticket.self, configurations: configuration)
+            } catch { fatalError("Unable to create isolated share fixture: \(error)") }
+        }
+        // Every ordinary UI test gets an isolated, fresh store, not the app's
+        // real/shared database. Special persistence fixtures above opt in to disk.
+        if ProcessInfo.processInfo.arguments.contains("-uitest") {
+            do { return try ModelContainer(for: Ticket.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true)) }
+            catch { fatalError("Unable to create isolated test store: \(error)") }
+        }
+        #endif
         // Read straight from UserDefaults — @AppStorage isn't reachable from this
         // static context. Mirror the @AppStorage defaults: sync on, Pro off.
         let syncEnabled = UserDefaults.standard.object(forKey: "iCloudSyncEnabled") as? Bool ?? true
@@ -66,12 +118,37 @@ struct PassoApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                #if DEBUG && targetEnvironment(simulator)
+                // Local QA only. There is no public API to identify what the
+                // physical sensor aperture hides; never enable on hardware.
+                .overlay {
+                    if ProcessInfo.processInfo.arguments.contains("-uitest-screenshot-brand-probe"),
+                       ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] == "iPhone18,1" {
+                        GeometryReader { proxy in
+                            if proxy.size.height > proxy.size.width,
+                               proxy.size.width >= 390 && proxy.size.width <= 430 {
+                                Text("Passo")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(.primary)
+                                    .frame(width: 60, height: 12)
+                                    .position(x: proxy.size.width / 2, y: 29)
+                            }
+                        }
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                }
+                #endif
                 .environmentObject(store)
                 .task { await store.refreshEntitlements() }
                 .task {
                     #if DEBUG
                     seedPreviewDataIfNeeded()
                     #endif
+                    if let tickets = try? PassoApp.sharedContainer.mainContext.fetch(FetchDescriptor<Ticket>()) {
+                        AchievementService.shared.recover(tickets: tickets)
+                    }
                 }
                 .onOpenURL { url in
                     // passo://import — triggered by Share Extension hand-off
@@ -86,10 +163,29 @@ struct PassoApp: App {
     private func seedPreviewDataIfNeeded() {
         let ctx = PassoApp.sharedContainer.mainContext
         // Base preview fixtures only on a fresh store.
-        if (try? ctx.fetchCount(FetchDescriptor<Ticket>())) == 0 {
+        if !ProcessInfo.processInfo.arguments.contains("-uitest-empty"),
+           !ProcessInfo.processInfo.arguments.contains("-uitest-share-fixture"),
+           !ProcessInfo.processInfo.arguments.contains("-uitest-system-share"),
+           (try? ctx.fetchCount(FetchDescriptor<Ticket>())) == 0 {
             for type in TicketType.allCases {
                 ctx.insert(Ticket.preview(type))
             }
+        }
+        if ProcessInfo.processInfo.arguments.contains("-uitest-undated") {
+            let fixture = Ticket.preview(.generic)
+            fixture.title = "UI test undated ticket"
+            fixture.eventDate = nil
+            fixture.expiresAt = nil
+            ctx.insert(fixture)
+        }
+        if ProcessInfo.processInfo.arguments.contains("-uitest-reminder") {
+            let fixture = Ticket.preview(.movie)
+            fixture.title = "QA reminder fixture"
+            fixture.eventDate = Date(timeIntervalSinceNow: 3 * 86_400)
+            fixture.expiresAt = Date(timeIntervalSinceNow: 3 * 86_400 + 3600)
+            fixture.reminderEnabled = true
+            fixture.reminderDate = Date(timeIntervalSinceNow: 86_400)
+            ctx.insert(fixture)
         }
         // UI-test hook: guarantee a deterministic expired ticket so the renewal
         // flow can be exercised regardless of prior simulator state.

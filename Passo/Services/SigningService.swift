@@ -1,4 +1,5 @@
 import Foundation
+import PassKit
 
 // MARK: - Ticket Snapshot
 
@@ -70,6 +71,7 @@ struct TicketSnapshot: Sendable {
 // MARK: - Signing Error
 
 enum SigningError: LocalizedError {
+    case missingSigningConfiguration
     case networkTimeout
     case serverError(Int)
     case invalidResponse
@@ -78,6 +80,7 @@ enum SigningError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
+        case .missingSigningConfiguration: return String(localized: "未配置 Wallet 签名身份，请先仅保存到票夹。")
         case .networkTimeout:            return "签名服务超时，请检查网络连接"
         case .serverError(let code):     return "签名服务器错误（\(code)）"
         case .invalidResponse:           return "签名响应格式无效"
@@ -97,27 +100,32 @@ actor SigningService {
     static let domesticEndpoint  = "https://sign.passo.cn/api/sign"
     static let overseasEndpoint  = "https://passo-sign.workers.dev/api/sign"
 
-    // teamIdentifier is read from the app's signing entitlements at runtime.
-    // Falls back to empty string in Simulator builds where entitlements aren't embedded.
+    /// These are build settings, not secrets. Unconfigured simulator/dev builds
+    /// must fail locally rather than sending user ticket data to a signing node.
     static var teamIdentifier: String {
-        guard
-            let entitlements = Bundle.main.object(forInfoDictionaryKey: "com.apple.developer.team-identifier") as? String,
-            !entitlements.isEmpty
-        else {
-            // Try AppIdentifierPrefix (DeveloperIDApplication-style prefix)
-            if let prefix = Bundle.main.object(forInfoDictionaryKey: "AppIdentifierPrefix") as? String {
-                return String(prefix.dropLast()) // strip trailing "."
-            }
-            return ""
-        }
-        return entitlements
+        configuredValue(Bundle.main.object(forInfoDictionaryKey: "PassoTeamIdentifier") as? String)
     }
-    static let passTypeIdentifier = "pass.com.passo.ticket"
+    static var passTypeIdentifier: String {
+        configuredValue(Bundle.main.object(forInfoDictionaryKey: "PassoPassTypeIdentifier") as? String)
+    }
+
+    static func configuredValue(_ value: String?) -> String {
+        guard let value else { return "" }
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.contains("$(") ? "" : trimmed
+    }
+
+    static func validateConfiguration(team: String, passType: String) throws {
+        guard !configuredValue(team).isEmpty, configuredValue(passType).hasPrefix("pass.") else {
+            throw SigningError.missingSigningConfiguration
+        }
+    }
 
     // MARK: - Public API
 
     /// Build pass JSON, send to the preferred node, retry on the alternate if timeout.
     static func sign(snapshot: TicketSnapshot, nodePreference: NodePreference) async throws -> Data {
+        try validateConfiguration(team: teamIdentifier, passType: passTypeIdentifier)
         let passJSON: Data
         do {
             passJSON = try PassBuilder.buildPassJSON(
@@ -133,10 +141,26 @@ actor SigningService {
         let secondary = endpoint(for: nodePreference, primary: false)
 
         do {
-            return try await sendRequest(passJSON: passJSON, to: primary, timeout: 5)
+            return try await validatedPass(passJSON: passJSON, endpoint: primary, timeout: 5, snapshot: snapshot)
         } catch SigningError.networkTimeout {
-            return try await sendRequest(passJSON: passJSON, to: secondary, timeout: 8)
+            return try await validatedPass(passJSON: passJSON, endpoint: secondary, timeout: 8, snapshot: snapshot)
         }
+    }
+
+    /// PassKit must parse the response and it must identify this exact requested
+    /// pass. A nonempty HTML/JSON error body is not a usable Wallet ticket.
+    static func validatePassData(_ data: Data, serial: String?, passType: String) throws {
+        guard let pass = try? PKPass(data: data),
+              pass.passTypeIdentifier == passType,
+              let serial, pass.serialNumber == serial else {
+            throw SigningError.invalidResponse
+        }
+    }
+
+    private static func validatedPass(passJSON: Data, endpoint: String, timeout: TimeInterval, snapshot: TicketSnapshot) async throws -> Data {
+        let data = try await sendRequest(passJSON: passJSON, to: endpoint, timeout: timeout)
+        try validatePassData(data, serial: snapshot.passSerialNumber, passType: passTypeIdentifier)
+        return data
     }
 
     // MARK: - Private

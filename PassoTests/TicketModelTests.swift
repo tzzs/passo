@@ -4,6 +4,27 @@ import XCTest
 /// Pure-logic tests for Ticket classification, archive, and expiry rules.
 final class TicketModelTests: XCTestCase {
 
+    func testCustomFieldsUseEmptyDefaultSlotsWithoutOverwritingExistingValues() {
+        let ticket = Ticket(ticketType: .generic, extraField1Label: "类型", extraField2Label: "编号")
+        XCTAssertEqual(ticket.usedExtraFieldCount, 0)
+        XCTAssertFalse(ticket.addExtraField(label: " ", value: "invalid"))
+        XCTAssertTrue(ticket.addExtraField(label: "QA field", value: "QA value"))
+        XCTAssertEqual(ticket.usedExtraFieldCount, 1)
+        XCTAssertEqual(ticket.extraField1Label, "QA field")
+        XCTAssertEqual(ticket.extraField1Value, "QA value")
+        XCTAssertTrue(ticket.addExtraField(label: "Second", value: "Existing data"))
+        XCTAssertEqual(ticket.usedExtraFieldCount, 2)
+        XCTAssertFalse(ticket.addExtraField(label: "Third", value: "Must not overwrite"))
+        XCTAssertEqual(ticket.extraField1Value, "QA value")
+        XCTAssertEqual(ticket.extraField2Value, "Existing data")
+
+        let recognized = Ticket(ticketType: .movie, extraField1Label: "影厅", extraField1Value: "IMAX 4", extraField2Label: "座位")
+        XCTAssertTrue(recognized.addExtraField(label: "Entry", value: "Gate B"))
+        XCTAssertEqual(recognized.extraField1Label, "影厅")
+        XCTAssertEqual(recognized.extraField1Value, "IMAX 4")
+        XCTAssertEqual(recognized.extraField2Value, "Gate B")
+    }
+
     // MARK: isCard — only .member is a card (P1-6)
 
     func testOnlyMemberIsCard() {
@@ -60,6 +81,7 @@ final class TicketModelTests: XCTestCase {
         XCTAssertEqual(Ticket.defaultExpiry(for: .scenic, eventDate: base),
                        cal.date(byAdding: .hour, value: 8, to: base))
         XCTAssertNil(Ticket.defaultExpiry(for: .member, eventDate: base))
+        XCTAssertNil(Ticket.defaultExpiry(for: .member, eventDate: nil), "A long-lived card with no date does not expire after seven days")
         // No event date → 7-day fallback (non-nil).
         XCTAssertNotNil(Ticket.defaultExpiry(for: .movie, eventDate: nil))
     }
@@ -225,5 +247,61 @@ final class TicketModelTests: XCTestCase {
         // expiresAt in the past → isExpired → isInArchive.
         let expired = makeTicket(.concert, event: now.addingTimeInterval(-7200), expires: now.addingTimeInterval(-3600))
         XCTAssertNil(Ticket.upNext(from: [card, used, expired], now: now))
+    }
+
+    func testEditDraftDoesNotChangeOriginalUntilApplied() {
+        let original = Ticket(title: "Original", ticketType: .movie, barcodeValue: "A")
+        original.isArchived = true
+        original.passSerialNumber = "serial"
+        let id = original.id
+        let draft = original.makeEditDraft()
+        draft.title = "Changed"
+        draft.barcodeValue = "B"
+        XCTAssertEqual(original.title, "Original")
+        XCTAssertEqual(original.barcodeValue, "A")
+        original.applyEditableFields(from: draft)
+        XCTAssertEqual(original.title, "Changed")
+        XCTAssertEqual(original.barcodeValue, "B")
+        XCTAssertEqual(original.id, id)
+        XCTAssertTrue(original.isArchived)
+        XCTAssertEqual(original.passSerialNumber, "serial")
+    }
+
+    func testSixEquivalentImportsDefaultToOneSavedTicket() {
+        let date = Date()
+        var tickets: [Ticket] = []
+        for _ in 0..<6 {
+            let candidate = Ticket(venue: "Synthetic venue", eventDate: date, barcodeValue: "TEST-1")
+            if candidate.duplicate(in: tickets) == nil { tickets.append(candidate) }
+        }
+        XCTAssertEqual(tickets.count, 1)
+        XCTAssertNil(Ticket(venue: "Other", eventDate: date, barcodeValue: "TEST-1").duplicate(in: tickets))
+        XCTAssertNil(Ticket(venue: "Synthetic venue", eventDate: date).duplicate(in: tickets))
+    }
+
+    func testRecognitionExpiryFollowsNewDateAndTypeButPreservesCustomExpiry() throws {
+        let date = Date(timeIntervalSince1970: 4_100_000_000)
+        let generic = Ticket()
+        generic.expiresAt = Ticket.defaultExpiry(for: .generic, eventDate: nil, now: generic.importedAt)
+        generic.ticketType = .movie
+        generic.eventDate = date
+        generic.reconcileRecognitionExpiry(previousType: .generic, previousDate: nil)
+        XCTAssertEqual(generic.expiresAt, date.addingTimeInterval(3600))
+
+        let member = Ticket()
+        member.expiresAt = Ticket.defaultExpiry(for: .generic, eventDate: nil, now: member.importedAt)
+        member.ticketType = .member
+        member.reconcileRecognitionExpiry(previousType: .generic, previousDate: nil)
+        XCTAssertNil(member.expiresAt)
+
+        let custom = Ticket(ticketType: .generic, eventDate: date, expiresAt: date.addingTimeInterval(900))
+        custom.ticketType = .train
+        custom.reconcileRecognitionExpiry(previousType: .generic, previousDate: date)
+        XCTAssertEqual(custom.expiresAt, date.addingTimeInterval(900))
+
+        let explicitNone = Ticket(ticketType: .generic, eventDate: date)
+        explicitNone.ticketType = .movie
+        explicitNone.reconcileRecognitionExpiry(previousType: .generic, previousDate: date)
+        XCTAssertNil(explicitNone.expiresAt)
     }
 }

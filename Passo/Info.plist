@@ -17,7 +17,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.0.0</string>
+	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -53,6 +53,10 @@
 			<string>None</string>
 		</dict>
 	</dict>
+	<key>PassoPassTypeIdentifier</key>
+	<string>$(PASS_TYPE_IDENTIFIER)</string>
+	<key>PassoTeamIdentifier</key>
+	<string>$(DEVELOPMENT_TEAM)</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

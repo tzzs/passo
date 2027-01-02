@@ -23,6 +23,13 @@ final class CameraService: NSObject, ObservableObject {
     /// Accumulated OCR text from the most recent camera frame — fed into TicketParser
     /// alongside the barcode value for richer field extraction.
     @Published private(set) var latestOCRText: String = ""
+    @Published private(set) var latestOCRImageData: Data?
+    private nonisolated let captureRecognitionImages: Bool
+
+    override init() {
+        captureRecognitionImages = LocalTicketIntelligence.supportsImages
+        super.init()
+    }
 
     nonisolated(unsafe) let previewLayer = AVCaptureVideoPreviewLayer()
 
@@ -36,6 +43,7 @@ final class CameraService: NSObject, ObservableObject {
     // Accessed only from ocrQueue — nonisolated(unsafe) avoids actor-isolation error
     nonisolated(unsafe) private var lastOCRFrameTime: CFTimeInterval = 0
     private nonisolated static let ocrInterval: CFTimeInterval = 1.5
+    private nonisolated static let frameRenderer = CameraFrameRenderer()
 
     // MARK: Lifecycle
 
@@ -196,7 +204,9 @@ extension CameraService: AVCaptureVideoDataOutputSampleBufferDelegate {
         request.recognitionLanguages = ["zh-Hans", "en-US"]
         request.usesLanguageCorrection = false
 
-        let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, options: [:])
+        // The app is portrait-only; upright buffers stay upright, landscape rear-camera frames rotate.
+        let orientation: CGImagePropertyOrientation = CVPixelBufferGetWidth(pixelBuffer) > CVPixelBufferGetHeight(pixelBuffer) ? .right : .up
+        let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: orientation, options: [:])
         guard (try? handler.perform([request])) != nil else { return }
 
         let lines = (request.results ?? [])
@@ -204,10 +214,31 @@ extension CameraService: AVCaptureVideoDataOutputSampleBufferDelegate {
         // Keep line breaks: TicketParser.extractTitle() relies on per-line splitting.
         let text = lines.joined(separator: "\n")
 
-        guard !text.isEmpty else { return }
+        let imageData: Data?
+        if captureRecognitionImages {
+            // Only an ephemeral, bounded frame is retained for the optional
+            // local model. The camera never stores a full video or uploads it.
+            imageData = Self.frameRenderer.render(CIImage(cvPixelBuffer: pixelBuffer), orientation: orientation)
+        } else {
+            imageData = nil
+        }
         Task { @MainActor in
             self.latestOCRText = text
+            self.latestOCRImageData = imageData
         }
+    }
+}
+
+// CIContext is immutable and supports concurrent rendering per Apple's
+// documentation. Xcode 16.4's SDK lacks its Sendable annotation. Keep
+// the immutable context private; do not share mutable CIFilter state.
+struct CameraFrameRenderer: @unchecked Sendable {
+    private let context = CIContext()
+
+    func render(_ image: CIImage, orientation: CGImagePropertyOrientation) -> Data? {
+        let oriented = image.oriented(orientation)
+        guard let cgImage = context.createCGImage(oriented, from: oriented.extent) else { return nil }
+        return LocalRecognitionImage.makeData(from: UIImage(cgImage: cgImage))
     }
 }
 

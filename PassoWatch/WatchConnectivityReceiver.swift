@@ -57,18 +57,32 @@ extension WatchConnectivityReceiver: WCSessionDelegate {
         // Extract the Sendable Data here (nonisolated) before hopping to the main
         // actor — a raw [String: Any] is not Sendable and can't cross.
         guard let data = session.receivedApplicationContext[Self.payloadKey] as? Data else { return }
-        Task { @MainActor in self.apply(data) }
+        Task { @MainActor in
+            // Re-read authoritative context after hopping actors; captured
+            // callback payloads may have been superseded while suspended.
+            self.apply(WCSession.default.receivedApplicationContext[Self.payloadKey] as? Data ?? data)
+        }
     }
 
     nonisolated func session(_ session: WCSession,
                              didReceiveApplicationContext applicationContext: [String: Any]) {
         guard let data = applicationContext[Self.payloadKey] as? Data else { return }
-        Task { @MainActor in self.apply(data) }
+        Task { @MainActor in
+            // Re-read authoritative context after hopping actors; captured
+            // callback payloads may have been superseded while suspended.
+            self.apply(WCSession.default.receivedApplicationContext[Self.payloadKey] as? Data ?? data)
+        }
     }
 
     nonisolated func session(_ session: WCSession,
                              didReceiveUserInfo userInfo: [String: Any]) {
-        guard let data = userInfo[Self.payloadKey] as? Data else { return }
-        Task { @MainActor in self.apply(data) }
+        // Ignore legacy queued state when application context is available.
+        guard session.receivedApplicationContext[Self.payloadKey] == nil,
+              let data = userInfo[Self.payloadKey] as? Data else { return }
+        Task { @MainActor in
+            // Re-read authoritative context after hopping actors; captured
+            // callback payloads may have been superseded while suspended.
+            self.apply(WCSession.default.receivedApplicationContext[Self.payloadKey] as? Data ?? data)
+        }
     }
 }

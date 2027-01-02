@@ -15,6 +15,7 @@ struct TicketActivityAttributes: ActivityAttributes {
 
     /// Static attributes — fixed for the lifetime of the activity. These describe
     /// *which* ticket the countdown is for and never change once started.
+    var ticketID: UUID? = nil
     let title: String
     let venue: String
     let typeRaw: String
